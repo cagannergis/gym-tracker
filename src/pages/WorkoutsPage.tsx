@@ -1,4 +1,4 @@
-import { LayoutList, PlayFill } from '@gravity-ui/icons'
+import { ClockArrowRotateLeft, LayoutList, PlayFill } from '@gravity-ui/icons'
 import { AlertDialog, Button, Chip } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router'
 import { CardMenu } from '../components/CardMenu'
 import { EmptyState } from '../components/EmptyState'
 import { Page } from '../components/Page'
+import { TextCapsuleButton } from '../components/PageHeader'
 import { db } from '../db/db'
 import { startSession } from '../db/sessions'
 import type { Exercise, Workout } from '../db/types'
@@ -78,7 +79,16 @@ export function WorkoutsPage() {
   const loading = workouts === undefined || exercisesById === undefined
 
   return (
-    <Page title="Workouts">
+    <Page
+      title="Workouts"
+      action={
+        <TextCapsuleButton
+          label="History"
+          Icon={ClockArrowRotateLeft}
+          onPress={() => navigate('/workouts/history')}
+        />
+      }
+    >
       {!loading && workouts.length === 0 && (
         <EmptyState
           Icon={LayoutList}

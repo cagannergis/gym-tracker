@@ -1,6 +1,6 @@
 import { ChevronLeft } from '@gravity-ui/icons'
 import { motion, useIsPresent } from 'motion/react'
-import { useContext, type ReactNode } from 'react'
+import { useContext, type ComponentType, type ReactNode, type SVGProps } from 'react'
 import { createPortal } from 'react-dom'
 import { pressScale } from '../lib/motion'
 import { HEADER_TOP, HeaderLayerContext } from '../lib/pageHeader'
@@ -12,11 +12,11 @@ import { HEADER_TOP, HeaderLayerContext } from '../lib/pageHeader'
  */
 const CAPSULE = 'rounded-full border border-white/10 bg-surface shadow-[0_4px_12px_rgba(0,0,0,0.6)]'
 
-interface PageHeaderProps {
+export interface PageHeaderProps {
   title: string
   /** Pages below a tab: a round back button left of the title. `label` says where it goes. */
   back?: { label: string; onPress: () => void }
-  /** Optional element on the right, e.g. a RoundCapsuleButton. */
+  /** Optional element on the right: a RoundCapsuleButton or TextCapsuleButton. */
   action?: ReactNode
 }
 
@@ -91,6 +91,27 @@ export function RoundCapsuleButton({ label, onPress, children }: RoundCapsuleBut
       className={`pointer-events-auto relative flex size-13 shrink-0 items-center justify-center text-foreground ${CAPSULE}`}
     >
       {children}
+    </motion.button>
+  )
+}
+
+interface TextCapsuleButtonProps {
+  label: string
+  Icon: ComponentType<SVGProps<SVGSVGElement>>
+  onPress: () => void
+}
+
+/** Icon + text button for the header row, as tall as the title capsule. */
+export function TextCapsuleButton({ label, Icon, onPress }: TextCapsuleButtonProps) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onPress}
+      whileTap={{ scale: pressScale }}
+      className={`pointer-events-auto relative flex h-13 shrink-0 items-center gap-2 px-5 font-semibold text-foreground ${CAPSULE}`}
+    >
+      <Icon aria-hidden className="size-5" />
+      {label}
     </motion.button>
   )
 }

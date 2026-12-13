@@ -5,7 +5,7 @@ import { fadeUp, spring } from '../lib/motion'
 interface EmptyStateProps {
   Icon: ComponentType<SVGProps<SVGSVGElement>>
   title: string
-  description: string
+  description?: string
 }
 
 /** Friendly placeholder for screens that have no content yet. Use inside <Page>. */
@@ -21,7 +21,7 @@ export function EmptyState({ Icon, title, description }: EmptyStateProps) {
         <Icon aria-hidden className="size-7 text-accent-soft-foreground" />
       </motion.div>
       <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="max-w-xs text-muted">{description}</p>
+      {description && <p className="max-w-xs text-muted">{description}</p>}
     </motion.div>
   )
 }

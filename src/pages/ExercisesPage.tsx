@@ -37,7 +37,7 @@ export function ExercisesPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<Exercise | undefined>()
 
-  // "New exercise" from the + menu arrives here with router state: open the sheet empty
+  // "New exercise" from the round + button arrives here with router state: open the sheet empty
   // (once per navigation, even when already on this page), then drop the state so going
   // back to this history entry doesn't open it again.
   const location = useLocation()
