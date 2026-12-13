@@ -5,6 +5,7 @@ import { GoalsPage } from './pages/GoalsPage'
 import { HistoryDetailPage } from './pages/HistoryDetailPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LiveWorkoutPage } from './pages/LiveWorkoutPage'
+import { MeasurementPage } from './pages/MeasurementPage'
 import { OldHistoryDetailRedirect } from './pages/OldHistoryDetailRedirect'
 import { ProfilePage } from './pages/ProfilePage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -33,6 +34,8 @@ export const appRoutes = (
     <Route path="exercises" element={<ExercisesPage />} />
     <Route path="goals" element={<GoalsPage />} />
     <Route path="profile" element={<ProfilePage />} />
+    {/* One measurement, e.g. /profile/measurements/waist (names: see MEASUREMENT_INFO). */}
+    <Route path="profile/measurements/:measurement" element={<MeasurementPage />} />
     <Route path="profile/settings" element={<SettingsPage />} />
     {/* History and Settings used to be tabs: their old addresses still work. */}
     <Route path="history" element={<Navigate to="/workouts/history" replace />} />
