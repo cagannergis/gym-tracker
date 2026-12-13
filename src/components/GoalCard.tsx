@@ -1,26 +1,39 @@
 import { CircleCheckFill } from '@gravity-ui/icons'
+import { Button } from '@heroui/react'
 import { motion } from 'motion/react'
 import type { Goal, GoalTarget } from '../db/types'
-import { formatDay, formatNumber, formatSetResult } from '../lib/format'
-import type { GoalProgress, TargetNow, TargetProgress } from '../lib/goalProgress'
-import { MEASUREMENT_INFO } from '../lib/measurementInfo'
+import { formatDay, formatNumber } from '../lib/format'
+import type { GoalProgress, TargetProgress } from '../lib/goalProgress'
+import { labelOf, nowText, targetText } from '../lib/goalText'
 import { fadeUp, spring } from '../lib/motion'
+import { ConfirmDeleteButton } from './ConfirmDeleteButton'
 
 /** The days left are orange from here on. */
 const DEADLINE_SOON_DAYS = 14
 
-/** One goal on the Goals page: time left, how many targets are reached, and a bar per target. */
-export function GoalCard({ goal, progress, onOpen }: { goal: Goal; progress: GoalProgress; onOpen: () => void }) {
-  const { daysLeft, timeUp, reachedCount, targets } = progress
+interface GoalCardProps {
+  goal: Goal
+  progress: GoalProgress
+  onOpen: () => void
+  /** Offered once the deadline has passed. */
+  onNewPeriod: () => void
+  onClose: () => void
+}
+
+/**
+ * One goal on the Goals page: time left, how many targets are reached, and a bar per target.
+ * After the deadline it also asks what to do with the goal.
+ */
+export function GoalCard({ goal, progress, onOpen, onNewPeriod, onClose }: GoalCardProps) {
+  const { daysLeft, timeUp, reachedCount, allReached, targets } = progress
   const timeColor = timeUp ? 'text-muted' : daysLeft <= DEADLINE_SOON_DAYS ? 'text-deadline' : ''
 
   return (
-    <motion.li variants={fadeUp}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="w-full rounded-3xl bg-surface p-4 text-left transition-transform duration-150 active:scale-[0.98]"
-      >
+    <motion.li
+      variants={fadeUp}
+      className="rounded-3xl bg-surface transition-[scale] duration-150 has-[>button:active]:scale-[0.98]"
+    >
+      <button type="button" onClick={onOpen} className="w-full rounded-3xl p-4 text-left">
         <div className="flex items-baseline gap-3">
           <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{goal.name}</h2>
           <span className={`shrink-0 text-sm font-semibold tabular-nums ${timeColor}`}>{timeLeft(daysLeft)}</span>
@@ -38,6 +51,17 @@ export function GoalCard({ goal, progress, onOpen }: { goal: Goal; progress: Goa
           ))}
         </ul>
       </button>
+
+      {/* With every target reached, the celebration closes the goal instead. */}
+      {timeUp && !allReached && (
+        <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
+          <Button fullWidth onPress={onNewPeriod}>
+            Start new period
+          </Button>
+          {/* Two taps: a closed goal can't be opened again. */}
+          <ConfirmDeleteButton label="Close" variant="secondary" onConfirm={onClose} className="w-full" />
+        </div>
+      )}
     </motion.li>
   )
 }
@@ -114,23 +138,4 @@ function ProgressBar({ fraction, expected }: { fraction: number; expected: numbe
       )}
     </div>
   )
-}
-
-function labelOf(target: GoalTarget): string {
-  if (target.kind === 'measurement') return MEASUREMENT_INFO[target.measurement].label
-  return target.kind === 'lift' ? target.exerciseName : 'Workouts'
-}
-
-function nowText(now: TargetNow): string {
-  if (now.kind === 'workouts') return String(now.done)
-  if (now.kind === 'lift') return now.best ? formatSetResult(now.best) : '–'
-  return typeof now.value === 'number'
-    ? formatNumber(now.value)
-    : `L ${formatNumber(now.value.left)} · R ${formatNumber(now.value.right)}`
-}
-
-function targetText(target: GoalTarget): string {
-  if (target.kind === 'lift') return formatSetResult(target.target)
-  if (target.kind === 'workouts') return String(target.target)
-  return `${formatNumber(target.target)} ${MEASUREMENT_INFO[target.measurement].unit}`
 }

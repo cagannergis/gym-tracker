@@ -89,7 +89,7 @@ src/
     workouts.ts          şablon kaydet/sil, aynı isim kontrolü, compareWorkouts (liste sırası) + reorderWorkouts, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
     measurements.ts      vücut ölçüleri: saveMeasurements (aynı gün birleşir), updateMeasurements, replaceMeasurements (bir günün sadece verilen ölçülerini değiştirir ya da siler, diğerlerine dokunmaz; gün boş kalırsa kaydı siler), deleteMeasurements, getLatestValues(before?) (her ölçünün en yeni değeri, günü ve bir önceki değeri; `before` verilirse sadece o günden öncekiler)
-    goals.ts             hedefler: createGoal, updateGoal, deleteGoal, markReached (tiki bir kez yazar); yeni alt hedeflere id verir
+    goals.ts             hedefler: createGoal, updateGoal (kapalı hedefi reddeder), deleteGoal, markReached (tiki bir kez yazar), closeGoal (sonucu yazıp kapatır), startNewPeriod (yeniyi oluşturur + eskiyi kapatır, tek transaction), loadGoalData; yeni alt hedeflere id (ve sonradan eklenenlere addedDay) verir
     backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları, eski şema yedeklerini yükseltir), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder), backupOf, isValidWorkout (buluttan gelen şablonun kontrolü), isValidMeasurement / isValidGoal (kaydederken de aynı kontrol)
     db.ts                Dexie şeması v1 + v2 (sadece veri yükseltmesi: hazır Plank → süre egzersizi, upgradeExerciseToV2) + v3 (measurements ve goals tabloları), ilk açılışta seed, requestPersistentStorage()
     seedExercises.ts     varsayılan mola süreleriyle 105 İngilizce egzersiz (Plank `tracking: 'time'`)
@@ -101,9 +101,12 @@ src/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
     format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatSetResult → "60 kg × 8" / süre setinde "1:00", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago", formatChange → "+0.5" / "−1.5" / "±0", formatDay → "Today" / "Yesterday" / "Sun, Dec 6"
     day.ts               dayOf(ms) → yerel "YYYY-MM-DD", isDay (gerçek bir gün mü), startOfDay(day) → yerel gece yarısı (ms), addDays, addMonths (ay sonuna yuvarlar), daysBetween
-    goalProgress.ts      hedef ilerlemesi, saf hesap (DB ve arayüz yok): goalProgress(goal, data, today), bestLift, meetsLift, workoutsPerWeek
-    goalDraft.ts         hedef formunun taslağı: başlangıç değerleri, alan hataları (targetProblem), kaydedilecek biçim (toTarget; id/start/reachedAt korunur)
+    goalProgress.ts      hedef ilerlemesi, saf hesap (DB ve arayüz yok): goalProgress(goal, data, today), closedTargets (kapanan hedefin sonucu), daysTaken, bestLift, meetsLift, workoutsPerWeek
+    goalDraft.ts         hedef formunun taslağı: başlangıç değerleri, alan hataları (targetProblem), kaydedilecek biçim (toTarget; id/start/addedDay/reachedAt korunur), carryOver (bitmemiş alt hedef → yeni dönem)
     useDiscardGuard.ts   kaydedilmemiş değişiklikle çıkmayı durdurur (şablon ve hedef düzenleyici ortak)
+    goalText.ts          alt hedefin adı, değerleri, sonuç ve tarih metinleri (kart, kutlama ve sonuç sayfası ortak)
+    useToday.ts          bugünün günü; uygulama gece açık kalsa da gece yarısından sonra güncellenir
+    useGoalAlert.ts      Goals ikonundaki nokta: açık bir hedefin bitişine 7 gün ya da az kaldıysa ya da süresi dolduysa (ekran okuyucu metni)
     measurementInfo.ts   her ölçünün adı, birimi ve yazım hatasına karşı sınırları (sadece formlar uygular: parseValue, problemOf); Measurement ("arm" = sol + sağ), keysOf, isPaired, isMeasurement
     sessionStats.ts      workingSets, isTimeSet, setVolume, totalDuration, bestSet (en ağır, eşitse çok tekrarlı; süre setinde en uzun), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
@@ -139,7 +142,10 @@ src/
     MeasurementChart.tsx elle çizilmiş SVG çizgi grafik (gerçek tarihe göre yatay konum, sol/sağ çizgi, yeşil hedef çizgisi, ekran okuyucu metni) + LineSample (çizgi örneği)
     ExercisePickerSheet.tsx egzersiz seçme paneli (arama, filtre): şablon için çoklu seçim, hedef için `single` (dokununca seçer, süre egzersizleri yok)
     MeasurementPickerSheet.tsx hedefe ölçü seçme paneli
-    GoalCard.tsx         Goals kartı: kalan gün, "2 of 4 reached", alt hedef başına çubuk + beyaz işaret + "Behind"
+    GoalCard.tsx         Goals kartı: kalan gün, "2 of 4 reached", alt hedef başına çubuk + beyaz işaret + "Behind"; süresi dolunca "Start new period" ve "Close"
+    GoalCelebration.tsx  bütün alt hedeflere ulaşılınca tam ekran kutlama (portal); birden fazlaysa sırayla
+    CelebrationCheck.tsx zıplayan yeşil tik + saçılan noktalar (antrenman özeti ve hedef kutlaması ortak)
+    PastGoals.tsx        Goals sayfasının altında açılır "Past goals" listesi
     GoalTargetFields.tsx hedef formunda bir alt hedefin kartı (ölçü / ağırlık / antrenman sayısı)
     DiscardChangesDialog.tsx "Discard changes?" sorusu (useDiscardGuard ile)
     SetList.tsx          şablondaki setler: SET | KG | REPS satırları (süre egzersizinde SET | TIME), sola kaydırarak silme, "Add set"; NumberCell, DurationCell (mikrodalga tarzı m:ss girişi) ve SwipeToDelete'i de dışa açar
@@ -149,15 +155,16 @@ src/
     CardMenu.tsx         basılı tutma menüsü: ekran kararır, kartın kopyası kalkar, iki dokunuşlu Delete (Workouts ve History); `<AnimatePresence custom={true}>` ile hızlı kaybolur
     WorkoutStats.tsx     StatTiles (süre/set/hacim, isteğe bağlı sayma animasyonu) + ExerciseSummaryRow (dokununca bütün setler); özet ve geçmiş detayı ortak
     SetNumber.tsx        SET sütunu: dokununca ısınma (turuncu-sarı "W") ↔ normal set, numaralar kayarak güncellenir
-    ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
+    ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu; variant 'secondary': silmeyen ama geri alınamayan işlem, ör. hedef kapatma)
   pages/
     WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), sağ üstte yuvarlak History butonu, ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
     LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
-    GoalsPage.tsx        hedef kartları: en yakın bitiş tarihi üstte, süresi dolanlar en altta; ulaşılan alt hedeflerin tikini yazar
-    GoalEditorPage.tsx   /goals/new ve /goals/:goalId: ad, bitiş tarihi (1/3/6 ay ya da takvim), alt hedefler, silme; Save sayfada kalır
+    GoalsPage.tsx        hedef kartları: en yakın bitiş tarihi üstte, süresi dolanlar en altta; ulaşılan alt hedeflerin tikini yazar; kutlama ve Past goals
+    GoalEditorPage.tsx   /goals/new ve /goals/:goalId: ad, bitiş tarihi (1/3/6 ay ya da takvim), alt hedefler, silme; Save sayfada kalır. "Start new period" ile dolu açılır (router state: newPeriodOf). Kapalı hedefte GoalResultPage'i gösterir
+    GoalResultPage.tsx   kapalı hedefin salt okunur sonucu: başlangıç, son değer, hedef, ulaşılan gün; sadece Delete
     ProfilePage.tsx      sağ üstte dişli → Settings; kilo büyük kartta, değeri olan diğer ölçüler altında listede (son değer, değişim, kaç gün önce); + → MeasurementSheet; kart ve satırlar ölçünün sayfasını açar
     MeasurementPage.tsx  /profile/measurements/:measurement (ör. waist, arm): son değer, açık hedefin değeri, grafik (en az iki gün varsa), bütün kayıtlar (dokununca düzenle/sil); son kayıt silinince Profile'a döner
     HistoryPage.tsx      /workouts/history: biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
@@ -179,7 +186,7 @@ Workout   { id, name, exercises: [{ exerciseId, sets: [{ weightKg, reps, duratio
 Session   { id, workoutId | null, workoutName, exercises: [{ exerciseId, sets: [{ target, weightKg, reps, durationSec?, rir, completedAt, warmup? }], restSec }], rest?: { exerciseId, endsAt, durationSec } | null, startedAt, finishedAt | null }   // yapılmış bir antrenman
 SetLog    { id, sessionId, exerciseId, setIndex, weightKg, reps, durationSec?, rir, completedAt, warmup? }
 MeasurementEntry { id, day, values: { bodyWeight?, bodyFat?, neck?, shoulders?, chest?, waist?, hips?, armLeft?, armRight?, forearmLeft?, … calfRight? }, createdAt, updatedAt }   // kg, %, cm
-Goal      { id, name, startDay, endDay, targets: [{ id, kind: 'measurement' | 'lift' | 'workouts', start?, target, reachedAt? }], closedAt?, createdAt, updatedAt }
+Goal      { id, name, startDay, endDay, targets: [{ id, kind: 'measurement' | 'lift' | 'workouts', start?, target, reachedAt?, addedDay?, final? }], closedAt?, createdAt, updatedAt }
 ```
 
 - **Şablonlar ile yapılmış antrenmanlar ayrıdır.** Bir `Workout`'u düzenlemek ya da silmek geçmişi asla değiştirmemeli.
@@ -198,7 +205,7 @@ Goal      { id, name, startDay, endDay, targets: [{ id, kind: 'measurement' | 'l
 - Bir egzersiz kütüphaneden silinince `deleteExercise` onu bütün şablonlardan da aynı transaction'da çıkarır.
 - `Workout.order`: Workouts listesindeki sıra (0 = en üst), ilk sürüklemede bütün şablonlara tek transaction'da yazılır. Olmayanlar (hiç sıralanmamış ya da sonradan oluşturulmuş) sıralılardan sonra, oluşturulma sırasıyla gelir (`compareWorkouts`). İndekslenmediği için şema versiyonu gerekmedi; yedekte isteğe bağlı.
 - **Vücut ölçüleri (`measurements`):** Gün başına tek kayıt (`&day` benzersiz indeksi). Aynı güne ikinci kayıt, o günün kaydına birleşir. Sadece girilen değerler saklanır (ölçülmeyen alan hiç yoktur, `null` ya da 0 değildir). Kol, ön kol, uyluk ve baldır sol/sağ ayrı.
-- **Hedefler (`goals`):** Bir hedef bir dönemdir; alt hedefler `targets` içinde durur. İlerleme saklanmaz, hesaplanır. `reachedAt` bir kez yazılınca alt hedef işaretli kalır. `target.id` hedefin içinde benzersizdir. Türler:
+- **Hedefler (`goals`):** Bir hedef bir dönemdir; alt hedefler `targets` içinde durur. İlerleme saklanmaz, hesaplanır; sadece kapanan hedefin sonucu saklanır. `reachedAt` bir kez yazılınca alt hedef işaretli kalır. `target.id` hedefin içinde benzersizdir. Türler:
   - `measurement`: `start` bir sayı; sol/sağ ölçülerde `{ left, right }`, `target` ikisi için ortak.
   - `lift`: `exerciseName` anlık kopyadır, egzersiz silinse ya da adı değişse de hedef okunur kalır (`deleteExercise` hedeflere dokunmaz). `target` `{ weightKg, reps }`; `start` aynı biçimde o günkü en iyi set ya da `null` (hiç yapılmamış; kullanıcı kararı). Süre egzersizlerine verilemez.
   - `workouts`: `target` = başlangıç ve bitiş günü arasındaki antrenman sayısı.
@@ -208,6 +215,8 @@ Goal      { id, name, startDay, endDay, targets: [{ id, kind: 'measurement' | 'l
   - Sol/sağ ölçüde geride kalan taraf çubuğu belirler.
   - "Behind": ölçü ve ağırlıkta, çubuk **bir hafta önce** olması gereken yerin de gerisindeyse. Antrenman sayısında pay yok, aşağı yuvarlanır. Beyaz işaret her zaman bugünü gösterir.
   - Tik, dönem içindeki herhangi bir değer hedefe ulaşınca konur. Alt hedefin **değeri değişirse tik kalkar** (kullanıcı kararı); ad ya da tarih değişince kalır.
+  - **Sonradan eklenen alt hedef:** `addedDay` (yoksa hedefin ilk günü). Ölçü ve ağırlıkta ilerleme, tik ve "Behind" o günden başlar. Antrenman sayısı her zaman hedefin ilk gününden sayılır, onda `addedDay` yoktur.
+- **Hedefin kapanması:** `closedAt` yazılır ve her alt hedefin son değeri `final`'a kaydedilir; sonradan ölçüm ya da antrenman silmek sonucu değiştirmez. Kapalı hedef düzenlenemez ve yeniden açılamaz. Üç yolu var: kutlamada Done, kartta Close, yeni dönemi kaydetmek. `addedDay` ve `final` `targets`'ın (`jsonb`) içinde olduğu için şema versiyonu ya da migration gerekmedi.
 - **Kaydederken yedek kontrolü:** Ölçüm ve hedefler `isValidMeasurement` / `isValidGoal`'dan geçmeden kaydedilmez. Böylece geri yüklenemeyecek bir yedek oluşamaz.
 - **Bütün zaman damgaları epoch milisaniye (`number`) cinsindendir. Tek istisna `Day`:** `MeasurementEntry.day`, `Goal.startDay` ve `Goal.endDay` yerel `"YYYY-MM-DD"` metnidir (`src/lib/day.ts`), çünkü bunlar bir an değil bir gündür ve saat dilimi değişince kaymamalıdır. Düz metin olarak doğru sıralanır. `new Date("2026-12-13")` UTC sayar, yerel tarih için kullanma. Canlı sayaçlar `Date.now() - startedAt` ile hesaplanmalı. `setInterval` tik'lerini saymak yanlış, çünkü arka plandaki sekmeler zamanlayıcıları yavaşlatır.
 - **Şema string'i:** İlk eleman primary key'dir (`++id` = otomatik artan), geri kalanlar indekstir.
@@ -237,7 +246,7 @@ Kullanıcının isteği: **siyah zemin, bembeyaz yazılar, logodaki yeşil vurgu
 | **accent = yeşil (yap / tamamla)** | `#22c55e` | **yeşil üstündeki yazı SİYAH** (9.2:1). Beyaz olsaydı 2.3:1 kalırdı |
 | accent-soft-foreground | `#4ade80` | koyu, yeşil tonlu zeminlerdeki yeşil yazı |
 | **rest = mavi (bekle / mola / süre)** | `oklch(0.6204 0.195 253.83)` ≈ `#0485f7` | HeroUI'nin orijinal mavisi, bilerek aynen korunuyor. **Dolu mavi üstündeki yazı ve ikonlar SİYAH** (5.7:1). Koyu zeminde mavi yazı için `rest-soft-foreground` `#93c5fd` (≥9.6:1) |
-| deadline = turuncu | `#fb923c` (kartta 8.3:1) | Sadece hedefin son 14 günündeki kalan gün yazısı. Isınmanın sarısından (`#fbbf24`) ayrı |
+| deadline = turuncu | `#fb923c` (kartta 8.3:1) | Sadece hedefin son 14 günündeki kalan gün yazısı ve Goals ikonundaki nokta (koyu halkalı, çünkü yeşil ikonun yanında 1.3:1). Isınmanın sarısından (`#fbbf24`) ayrı |
 | danger | `#dc2626` + beyaz yazı (4.83:1, AA) | **Kullanıcı bilerek böyle bıraktı, tekrar gündeme getirme** |
 | danger-soft-foreground | `#fca5a5` | ≥8.8:1 |
 | form alanları | zemin `#171717`, 1px kenarlık `#737373`, placeholder `#a3a3a3` (7.1:1) | |
@@ -293,6 +302,9 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Ölçüm grafiği:** Veri çizgileri nötr: sol beyaz, düz çizgi, dolu nokta; sağ gri, kesikli çizgi, içi boş nokta. Hedef yeşil kesikli yatay çizgi. Her zaman bütün kayıtları gösterir (dönem seçici yok) ve dokunmaya tepki vermez, kesin değerler alttaki listede (kullanıcı kararları). Değer aralığı sıfırdan başlamaz ama en az 2 birim kapsar, 0,1'lik fark uçurum gibi görünmesin diye. Birden fazla açık hedef varsa bitişi en yakın olan gösterilir.
 - **Ölçüm kaydını düzenleme:** Gün değiştirilemez (yanlış günse silinip yeniden girilir). Silme sadece o ölçüyü o günden kaldırır.
 - **Hedefler:** Form bir panel değil, tam alt sayfa. Genel yüzde yok, sadece "2 of 4 reached". Çubuğun beyaz işaretinin etrafında koyu kenar var, çünkü yeşilin yanında beyaz 2.3:1 kalıyor. "Behind" beyaz yazılır (turuncu sadece bitiş tarihi için).
+- **Hedefin sonu:** Bütün alt hedeflere ulaşılınca Goals açılınca tam ekran kutlama çıkar; birden fazlaysa sırayla. Done hedefi kapatır, o zamana kadar her açılışta yine çıkar. Kutlama ve sonuç, ulaşılan andaki değil **son değeri** gösterir. Erken tamamlanan hedefin Past goals'taki bitişi kapandığı gündür. (Hepsi kullanıcı kararı.) Close iki dokunuş ister, çünkü geri alınamaz.
+- **Yeni dönem:** Form, ulaşılmamış alt hedeflerle dolu açılır; başlangıçlar bugünkü değerlerdir. Eski hedef ancak Save'de kapanır. Hiçbir şey değiştirmeden çıkınca sorulmaz.
+- **Goals ikonundaki nokta:** Son 7 günde ve süresi dolan hedef için karar verilene kadar. Push bildirimi yok.
 - **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
 
 **Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
@@ -406,11 +418,11 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Alt menüdeki yeşil vurguyu sürükleyerek sekme değiştirme
 - Ölçüm sayfaları (5b): grafik, geçmiş kayıtlar, düzenleme ve silme
 - Hedefler (6a): hedef oluşturma/düzenleme/silme, ilerleme kartları
+- Hedefler (6b): kutlama, Past goals, yeni döneme taşıma, Goals ikonunda nokta. Profile ve Goals projesi bununla tamamlandı
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
-1. **Hedefler (6b):** bütün alt hedeflere ulaşınca kutlama, "Past goals" bölümü, kalan alt hedefleri yeni döneme taşıma, Goals ikonunda nokta. Push bildirimi yok.
-2. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
+1. **İsteğe bağlı / kullanıcının sonraya bıraktıkları:**
    - Workouts listesinde basılı tutma menüsü açıkken Android geri tuşu menüyü kapatsın (şu an bir önceki sayfaya gidiyor)
    - her PR için Cloudflare önizleme linkleri (+ tasarım review'u için taslak PR'lar)
    - kişisel rekorlar

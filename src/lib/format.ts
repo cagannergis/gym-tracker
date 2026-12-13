@@ -73,3 +73,13 @@ export function formatDay(day: Day): string {
   const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year })
 }
+
+/** Two days as a range: "Sep 1 – Dec 13", with the year on a day that isn't in this year. */
+export function formatPeriod(from: Day, to: Day): string {
+  const short = (day: Day) => {
+    const date = new Date(startOfDay(day))
+    const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year })
+  }
+  return `${short(from)} – ${short(to)}`
+}

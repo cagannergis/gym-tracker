@@ -13,12 +13,13 @@ import { GoalTargetFields } from '../components/GoalTargetFields'
 import { MeasurementPickerSheet } from '../components/MeasurementPickerSheet'
 import { PageHeader } from '../components/PageHeader'
 import { db } from '../db/db'
-import { createGoal, deleteGoal, updateGoal } from '../db/goals'
+import { createGoal, deleteGoal, loadGoalData, startNewPeriod, updateGoal } from '../db/goals'
 import { getLatestValues, saveMeasurements } from '../db/measurements'
-import type { Day, Exercise, Goal } from '../db/types'
+import type { Day, Exercise, Goal, Lift } from '../db/types'
 import { addDays, addMonths, dayOf, isDay } from '../lib/day'
 import { formatDay } from '../lib/format'
 import {
+  carryOver,
   editTarget,
   isChanged,
   newLift,
@@ -30,19 +31,27 @@ import {
   type LatestValues,
   type TargetDraft,
 } from '../lib/goalDraft'
+import { goalProgress } from '../lib/goalProgress'
 import { fadeUp, spring, stagger } from '../lib/motion'
 import { useDiscardGuard } from '../lib/useDiscardGuard'
 import { useGoBack } from '../lib/useGoBack'
-import { KEEP_VIEW } from '../navigation'
+import { endedGoalOf, KEEP_VIEW } from '../navigation'
+import { GoalResultPage } from './GoalResultPage'
 
 /**
  * /goals/new → create a goal, /goals/:id → edit one. Like the workout editor, edits live in a
  * local draft and are written on Save; leaving with unsaved changes asks first.
+ *
+ * "Start new period" opens /goals/new filled in from the goal that ended (see newPeriodOf).
+ * A closed goal can't be edited: its result is shown instead.
  */
 export function GoalEditorPage() {
   const { goalId } = useParams()
   const isNew = goalId === 'new'
   const id = Number(goalId)
+  // Read once: the router state is replaced by the first save.
+  const { state } = useLocation()
+  const [endedId] = useState(() => endedGoalOf(state))
 
   // undefined = still loading; goal null = new or not found.
   const data = useLiveQuery(async () => {
@@ -50,17 +59,46 @@ export function GoalEditorPage() {
       isNew || !Number.isInteger(id) ? undefined : db.goals.get(id),
       getLatestValues(),
     ])
-    return { goal: goal ?? null, latest }
-  }, [isNew, id])
+    const previous = isNew && endedId !== undefined ? await loadPrevious(endedId, latest) : undefined
+    return { goal: goal ?? null, latest, previous }
+  }, [isNew, id, endedId])
 
   // Keep the first loaded version: later database changes must not reset the form.
   const [initial, setInitial] = useState<Goal | undefined>(undefined)
   if (!initial && data?.goal) setInitial(data.goal)
 
   if (!data) return null // loading: IndexedDB answers within a frame or two
-  if (isNew) return <GoalEditor latest={data.latest} />
+  if (isNew) return <GoalEditor latest={data.latest} previous={data.previous} />
+  if (initial?.closedAt !== undefined) return <GoalResultPage goal={initial} />
   if (initial) return <GoalEditor goal={initial} latest={data.latest} />
   return <NotFound />
+}
+
+/** What a new period takes over from the goal that ended. */
+interface Previous {
+  id: number
+  name: string
+  /** Its unfinished targets. */
+  targets: TargetDraft[]
+}
+
+async function loadPrevious(id: number, latest: LatestValues): Promise<Previous | undefined> {
+  const goal = await db.goals.get(id)
+  if (!goal || goal.closedAt !== undefined) return undefined
+  const progress = goalProgress(goal, await loadGoalData(goal.startDay))
+  const unfinished = goal.targets.filter((_, i) => progress.targets[i].reachedAt === undefined)
+  const targets = await Promise.all(
+    unfinished.map(async (t) => carryOver(t, latest, t.kind === 'lift' ? await loadLifts(t.exerciseId) : [])),
+  )
+  return { id, name: goal.name, targets }
+}
+
+/** Every set ever done of an exercise, without warm-ups. */
+async function loadLifts(exerciseId: number): Promise<Lift[]> {
+  const logs = await db.setLogs.where('exerciseId').equals(exerciseId).toArray()
+  return logs
+    .filter((l) => !l.warmup && l.durationSec === undefined)
+    .map(({ weightKg, reps }) => ({ weightKg, reps }))
 }
 
 const PERIODS = ['1', '3', '6'] as const
@@ -73,7 +111,7 @@ const rowVariants: Variants = {
   leave: { opacity: 0, scale: 0.96, transition: { duration: 0.15 } },
 }
 
-function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
+function GoalEditor({ goal, latest, previous }: { goal?: Goal; latest: LatestValues; previous?: Previous }) {
   const navigate = useNavigate()
   const location = useLocation()
   const goBack = useGoBack('/goals')
@@ -84,9 +122,14 @@ function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
   // A new goal's period starts on the day it's created.
   const startDay = saved?.startDay ?? today
 
-  const [name, setName] = useState(goal?.name ?? '')
+  // What a new period was filled in with, to tell the user's own changes from it.
+  const [carried] = useState(previous)
+
+  const [name, setName] = useState(goal?.name ?? carried?.name ?? '')
   const [endDay, setEndDay] = useState<Day>(goal?.endDay ?? addMonths(today, DEFAULT_MONTHS))
-  const [targets, setTargets] = useState<TargetDraft[]>(() => goal?.targets.map((t) => editTarget(t)) ?? [])
+  const [targets, setTargets] = useState<TargetDraft[]>(
+    () => goal?.targets.map((t) => editTarget(t)) ?? carried?.targets ?? [],
+  )
   const [sheet, setSheet] = useState<'measurement' | 'lift' | null>(null)
   // After a tap on Save with something missing: point it out until it's filled in.
   const [showMissing, setShowMissing] = useState(false)
@@ -99,7 +142,11 @@ function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
       endDay !== saved.endDay ||
       targets.length !== saved.targets.length ||
       targets.some(isChanged)
-    : name.trim() !== '' || targets.length > 0 || endDay !== addMonths(today, DEFAULT_MONTHS)
+    : name.trim() !== (carried?.name ?? '') ||
+      (carried ? targets !== carried.targets : targets.length > 0) ||
+      endDay !== addMonths(today, DEFAULT_MONTHS)
+  // A new period can be saved as it was filled in. Leaving it untouched loses nothing, so that doesn't ask.
+  const canSave = dirty || (!saved && carried !== undefined)
 
   // The path this form lives on: /goals/new becomes /goals/5 after the first save.
   const [ownPath, setOwnPath] = useState(location.pathname)
@@ -108,11 +155,7 @@ function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
   const addTarget = (draft: TargetDraft) => setTargets((prev) => [...prev, draft])
 
   async function addLift(exercise: Exercise) {
-    const logs = await db.setLogs.where('exerciseId').equals(exercise.id!).toArray()
-    const history = logs
-      .filter((l) => !l.warmup && l.durationSec === undefined)
-      .map(({ weightKg, reps }) => ({ weightKg, reps }))
-    addTarget(newLift(exercise.id!, exercise.name, history))
+    addTarget(newLift(exercise.id!, exercise.name, await loadLifts(exercise.id!)))
   }
 
   async function save() {
@@ -128,8 +171,9 @@ function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
 
     const draft = { name: trimmed, startDay, endDay, targets: targets.map(toTarget) }
     let id = saved?.id
-    if (id === undefined) id = await createGoal(draft)
-    else await updateGoal(id, draft)
+    if (id !== undefined) await updateGoal(id, draft)
+    else if (carried) id = await startNewPeriod(carried.id, draft)
+    else id = await createGoal(draft)
 
     // Stay on the page; the stored version (new targets now have an id) is the new baseline.
     const stored = (await db.goals.get(id))!
@@ -253,7 +297,7 @@ function GoalEditor({ goal, latest }: { goal?: Goal; latest: LatestValues }) {
       {/* Bottom action bar, the same as in the workout editor. */}
       <div className="sticky bottom-0 z-10 -mx-4 mt-auto bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-5 h-5 bg-linear-to-t from-background to-transparent" />
-        <Button fullWidth size="lg" onPress={save} isDisabled={!dirty}>
+        <Button fullWidth size="lg" onPress={save} isDisabled={!canSave}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
               key={justSaved && !dirty ? 'saved' : 'save'}

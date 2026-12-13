@@ -1,8 +1,9 @@
 import { Plus } from '@gravity-ui/icons'
-import { motion, useReducedMotionConfig, useTransform, type MotionValue } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotionConfig, useTransform, type MotionValue } from 'motion/react'
 import { useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { pressScale, spring } from '../lib/motion'
+import { useGoalAlert } from '../lib/useGoalAlert'
 import { useKeyboardOpen } from '../lib/useKeyboardOpen'
 import { useTabDrag } from '../lib/useTabDrag'
 import { isTabRoot, tabIndexOf, TABS, type Tab } from '../navigation'
@@ -39,6 +40,7 @@ export function BottomNav() {
     onSelect: (i) => navigate(TABS[i].path),
   })
   const lifted = drag?.lifted ?? false
+  const goalAlert = useGoalAlert()
 
   return (
     // The full-width wrapper ignores taps (pointer-events-none) so content next to the
@@ -64,6 +66,7 @@ export function BottomNav() {
             tab={tab}
             active={i === active}
             highlighted={i === (drag?.over ?? active)}
+            alert={tab.path === '/goals' ? goalAlert : null}
             onGrab={startDrag}
           />
         ))}
@@ -124,12 +127,15 @@ function NavTab({
   tab: { path, label, Icon },
   active,
   highlighted,
+  alert,
   onGrab,
 }: {
   tab: Tab
   active: boolean
   /** The highlight is on this tab (during a drag that isn't always the active one). */
   highlighted: boolean
+  /** Shows an orange dot on the icon; the words are for screen readers. */
+  alert: string | null
   onGrab: (down: PointerEvent, step: number) => void
 }) {
   const grab = {
@@ -143,7 +149,7 @@ function NavTab({
   return (
     <NavLink
       to={path}
-      aria-label={label}
+      aria-label={alert ? `${label}, ${alert}` : label}
       // No native link drag or text selection. touch-none: the browser must not claim the
       // drag as a scroll.
       draggable={false}
@@ -157,12 +163,28 @@ function NavTab({
         // The active tab's press feedback is its highlight lifting.
         whileTap={active ? undefined : { scale: pressScale }}
       >
-        <Icon
-          aria-hidden
-          className={`size-6 transition-colors duration-200 ${
-            highlighted ? 'text-accent-soft-foreground' : 'text-muted'
-          }`}
-        />
+        {/* The dot is part of the icon, above the highlight, so dragging that past it doesn't hide it. */}
+        <span className="relative">
+          <Icon
+            aria-hidden
+            className={`size-6 transition-colors duration-200 ${
+              highlighted ? 'text-accent-soft-foreground' : 'text-muted'
+            }`}
+          />
+          <AnimatePresence initial={false}>
+            {alert && (
+              <motion.span
+                aria-hidden
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                transition={spring.snappy}
+                // The dark ring separates it from the icon it touches (orange next to green is only 1.3:1).
+                className="absolute -top-1 -right-2 size-2.5 rounded-full bg-deadline ring-2 ring-surface"
+              />
+            )}
+          </AnimatePresence>
+        </span>
       </motion.span>
     </NavLink>
   )
