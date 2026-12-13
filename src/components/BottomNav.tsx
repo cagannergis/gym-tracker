@@ -1,18 +1,22 @@
 import { Plus } from '@gravity-ui/icons'
-import { motion } from 'motion/react'
-import { useState } from 'react'
+import { motion, useReducedMotionConfig, useTransform, type MotionValue } from 'motion/react'
+import { useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { pressScale, spring } from '../lib/motion'
 import { useKeyboardOpen } from '../lib/useKeyboardOpen'
-import { isTabRoot, tabIndexOf, TABS } from '../navigation'
+import { useTabDrag } from '../lib/useTabDrag'
+import { isTabRoot, tabIndexOf, TABS, type Tab } from '../navigation'
+
+/** Space between two tabs (px), the bar's `gap-1`. */
+const TAB_GAP = 4
 
 /**
  * Floating, pill-shaped tab bar (icons only) that hovers above the page content, with a
  * round + button next to it. The button stays in the same place on every tab; what it adds
  * depends on the tab (`add` in navigation.ts).
  *
- * The green highlight behind the active tab is a single shared element (`layoutId`),
- * so motion animates it sliding from the old tab to the new one.
+ * The green highlight behind the active tab is a single element that slides between the
+ * tabs. Touching it picks it up, so it can be dragged to another tab (see useTabDrag).
  *
  * While the on-screen keyboard is open the bar slides away, so it doesn't sit on top
  * of the content the user is typing into. It also slides away on pages below a tab
@@ -21,11 +25,20 @@ import { isTabRoot, tabIndexOf, TABS } from '../navigation'
 export function BottomNav() {
   const keyboardOpen = useKeyboardOpen()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const active = Math.max(0, tabIndexOf(pathname))
   const hidden = keyboardOpen || !isTabRoot(pathname)
   // The background blur is only on while the bar is visible and standing still: a blur
   // that moves has to be recomputed on every frame, which drops frames on phones (e.g.
-  // while the bar slides away as the workout editor opens).
+  // while the bar slides away as the workout editor opens). Off during a drag too.
   const [moving, setMoving] = useState(true)
+  const { position, drag, startDrag } = useTabDrag({
+    active,
+    count: TABS.length,
+    hidden,
+    onSelect: (i) => navigate(TABS[i].path),
+  })
+  const lifted = drag?.lifted ?? false
 
   return (
     // The full-width wrapper ignores taps (pointer-events-none) so content next to the
@@ -40,33 +53,19 @@ export function BottomNav() {
         onAnimationComplete={() => setMoving(false)}
         aria-hidden={hidden || undefined}
         inert={hidden}
-        className={`pointer-events-auto grid h-17 flex-1 grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] ${
-          moving || hidden ? '' : 'backdrop-blur-xl'
+        className={`pointer-events-auto relative grid h-17 flex-1 grid-cols-4 gap-1 rounded-full border border-white/10 bg-surface/80 p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.7)] ${
+          moving || hidden || drag ? '' : 'backdrop-blur-xl'
         }`}
       >
-        {TABS.map(({ path, label, Icon }) => (
-          <NavLink key={path} to={path} aria-label={label} className="rounded-full outline-none">
-            {({ isActive }) => (
-              <motion.span
-                className="relative flex h-full items-center justify-center rounded-full"
-                whileTap={{ scale: pressScale }}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="bottom-nav-indicator"
-                    className="absolute inset-0 rounded-full bg-accent-soft"
-                    transition={spring.snappy}
-                  />
-                )}
-                <Icon
-                  aria-hidden
-                  className={`relative size-6 transition-colors duration-200 ${
-                    isActive ? 'text-accent-soft-foreground' : 'text-muted'
-                  }`}
-                />
-              </motion.span>
-            )}
-          </NavLink>
+        <Highlight position={position} lifted={lifted} />
+        {TABS.map((tab, i) => (
+          <NavTab
+            key={tab.path}
+            tab={tab}
+            active={i === active}
+            highlighted={i === (drag?.over ?? active)}
+            onGrab={startDrag}
+          />
         ))}
       </motion.nav>
 
@@ -83,6 +82,89 @@ export function BottomNav() {
         <AddButton />
       </motion.div>
     </div>
+  )
+}
+
+/** Size of the lifted highlight: sticks out of the bar by about the same amount on every side. */
+const LIFTED_SCALE = 1.36
+
+/** The green highlight. While held it grows past the bar's edges and gets a shadow. */
+function Highlight({ position, lifted }: { position: MotionValue<number>; lifted: boolean }) {
+  const reducedMotion = useReducedMotionConfig()
+  // In tab widths (= its own width) plus gaps, so it needs no measuring and survives resizes.
+  const x = useTransform(position, (p) => `calc(${p * 100}% + ${p * TAB_GAP}px)`)
+
+  return (
+    <motion.span
+      aria-hidden
+      style={{ x }}
+      // Absolute, but placed in the grid's first cell: that cell is what inset-0 refers to.
+      className="pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 will-change-transform"
+    >
+      <motion.span
+        initial={false}
+        animate={{ scale: lifted && !reducedMotion ? LIFTED_SCALE : 1 }}
+        transition={spring.snappy}
+        className="absolute inset-0"
+      >
+        {/* Opaque base while lifted, so the page doesn't show through where it's outside the bar. */}
+        <span
+          className={`absolute inset-0 rounded-full border border-white/10 bg-surface shadow-[0_8px_24px_rgba(0,0,0,0.8)] transition-opacity duration-150 ${
+            lifted ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+        <span className="absolute inset-0 rounded-full bg-accent-soft" />
+      </motion.span>
+    </motion.span>
+  )
+}
+
+/** One tab: a link, plus drag-to-switch while it's the active one. */
+function NavTab({
+  tab: { path, label, Icon },
+  active,
+  highlighted,
+  onGrab,
+}: {
+  tab: Tab
+  active: boolean
+  /** The highlight is on this tab (during a drag that isn't always the active one). */
+  highlighted: boolean
+  onGrab: (down: PointerEvent, step: number) => void
+}) {
+  const grab = {
+    onPointerDown(e: ReactPointerEvent<HTMLElement>) {
+      if (e.isPrimary && e.button === 0) onGrab(e.nativeEvent, e.currentTarget.offsetWidth + TAB_GAP)
+    },
+    // Holding still must not open the browser's link menu.
+    onContextMenu: (e: MouseEvent) => e.preventDefault(),
+  }
+
+  return (
+    <NavLink
+      to={path}
+      aria-label={label}
+      // No native link drag or text selection. touch-none: the browser must not claim the
+      // drag as a scroll.
+      draggable={false}
+      {...(active && grab)}
+      className={`relative rounded-full outline-none select-none [-webkit-touch-callout:none] ${
+        active ? 'touch-none' : ''
+      }`}
+    >
+      <motion.span
+        className="flex h-full items-center justify-center rounded-full"
+        // The active tab's press feedback is its highlight lifting.
+        whileTap={active ? undefined : { scale: pressScale }}
+      >
+        <Icon
+          aria-hidden
+          className={`size-6 transition-colors duration-200 ${
+            highlighted ? 'text-accent-soft-foreground' : 'text-muted'
+          }`}
+        />
+      </motion.span>
+    </NavLink>
   )
 }
 
