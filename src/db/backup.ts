@@ -1,5 +1,7 @@
+import { isDay } from '../lib/day'
 import { db, upgradeExerciseToV2 } from './db'
-import type { Exercise, Session, SetLog, Workout } from './types'
+import { MEASUREMENT_KEYS, PAIRED_MEASUREMENTS, SINGLE_MEASUREMENTS } from './types'
+import type { Exercise, Goal, MeasurementEntry, Session, SetLog, Workout } from './types'
 
 /** Marks a file as ours, so a random JSON file is never mistaken for a backup. */
 const APP_ID = 'gym-tracker'
@@ -18,6 +20,8 @@ export interface Backup {
     workouts: Workout[]
     sessions: Session[]
     setLogs: SetLog[]
+    measurements: MeasurementEntry[]
+    goals: Goal[]
   }
 }
 
@@ -42,14 +46,16 @@ export const summarize = (b: Backup): BackupSummary => ({
  * long-gone workout.
  */
 export async function createBackup(): Promise<Backup> {
-  return db.transaction('r', [db.exercises, db.workouts, db.sessions, db.setLogs], async () => {
-    const [exercises, workouts, sessions, setLogs] = await Promise.all([
+  return db.transaction('r', db.tables, async () => {
+    const [exercises, workouts, sessions, setLogs, measurements, goals] = await Promise.all([
       db.exercises.toArray(),
       db.workouts.toArray(),
       db.sessions.filter((s) => s.finishedAt !== null).toArray(),
       db.setLogs.toArray(),
+      db.measurements.toArray(),
+      db.goals.toArray(),
     ])
-    return backupOf({ exercises, workouts, sessions, setLogs })
+    return backupOf({ exercises, workouts, sessions, setLogs, measurements, goals })
   })
 }
 
@@ -109,9 +115,18 @@ export function parseBackup(text: string): Backup {
     throw new BackupError('This backup was made by a newer version of the app. Update the app first.')
   }
 
-  const { exercises, workouts, sessions, setLogs } = raw.data
+  // Backups from before v3 have no measurements or goals: they restore as empty.
+  if (raw.schemaVersion < 3) Object.assign(raw.data, { measurements: [], goals: [] })
+
+  const { exercises, workouts, sessions, setLogs, measurements, goals } = raw.data
   const valid =
-    rowsOk(exercises, isExercise) && rowsOk(workouts, isWorkout) && rowsOk(sessions, isSession) && rowsOk(setLogs, isSetLog)
+    rowsOk(exercises, isExercise) &&
+    rowsOk(workouts, isWorkout) &&
+    rowsOk(sessions, isSession) &&
+    rowsOk(setLogs, isSetLog) &&
+    rowsOk(measurements, isMeasurement) &&
+    allDifferent(measurements as Row[], 'day') &&
+    rowsOk(goals, isGoal)
   if (!valid) throw new BackupError('This backup is damaged.')
 
   return upgrade(raw as unknown as Backup)
@@ -129,16 +144,18 @@ function upgrade(backup: Backup): Backup {
  * fails, nothing changes. Refused while a workout is in progress (it would be wiped).
  */
 export async function restoreBackup(backup: Backup): Promise<void> {
-  await db.transaction('rw', [db.exercises, db.workouts, db.sessions, db.setLogs], async () => {
+  await db.transaction('rw', db.tables, async () => {
     const active = await db.sessions.filter((s) => s.finishedAt === null).count()
     if (active > 0) throw new BackupError('Finish or cancel your workout first.')
 
-    await Promise.all([db.exercises.clear(), db.workouts.clear(), db.sessions.clear(), db.setLogs.clear()])
+    await Promise.all(db.tables.map((t) => t.clear()))
     await Promise.all([
       db.exercises.bulkAdd(backup.data.exercises),
       db.workouts.bulkAdd(backup.data.workouts),
       db.sessions.bulkAdd(backup.data.sessions),
       db.setLogs.bulkAdd(backup.data.setLogs),
+      db.measurements.bulkAdd(backup.data.measurements),
+      db.goals.bulkAdd(backup.data.goals),
     ])
   })
 }
@@ -152,6 +169,10 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
 const isNumOrNull = (v: unknown) => v === null || isNum(v)
 const isNumOrMissing = (v: unknown) => v === undefined || isNum(v)
+
+const isPositive = (v: unknown): v is number => isNum(v) && v > 0
+const isOneOf = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v)
+const allDifferent = (rows: Row[], field: string) => new Set(rows.map((r) => r[field])).size === rows.length
 
 /** An array of rows that all pass `check`, with no duplicate ids. */
 function rowsOk(rows: unknown, check: (r: Row) => boolean): boolean {
@@ -217,3 +238,62 @@ const isSetLog = (r: Row) =>
   isNumOrMissing(r.durationSec) &&
   isNumOrNull(r.rir) &&
   isNum(r.completedAt)
+
+/** A measurement entry the app can display (also checked before saving one, see measurements.ts). */
+export const isValidMeasurement = (m: MeasurementEntry) => isMeasurement({ ...m })
+
+/** A goal the app can display (also checked before saving one, see goals.ts). */
+export const isValidGoal = (g: Goal) => isGoal({ ...g })
+
+// At least one value, only known measurements, all above 0.
+const isMeasurement = (r: Row) =>
+  isDay(r.day) &&
+  isNum(r.createdAt) &&
+  isNum(r.updatedAt) &&
+  isObject(r.values) &&
+  Object.keys(r.values).length > 0 &&
+  Object.entries(r.values).every(([key, v]) => isOneOf(MEASUREMENT_KEYS, key) && isMeasured(key, v))
+
+/** Body fat is a percentage; everything else only has to be above 0. */
+const isMeasured = (measurement: unknown, v: unknown) => isPositive(v) && (measurement !== 'bodyFat' || v <= 100)
+
+const isGoal = (r: Row) =>
+  typeof r.name === 'string' &&
+  isDay(r.startDay) &&
+  isDay(r.endDay) &&
+  r.startDay <= r.endDay &&
+  isNumOrMissing(r.closedAt) &&
+  isNum(r.createdAt) &&
+  isNum(r.updatedAt) &&
+  rowsOk(r.targets, isTarget)
+
+function isTarget(t: Row): boolean {
+  if (!isNumOrMissing(t.reachedAt)) return false
+  switch (t.kind) {
+    case 'measurement':
+      if (!isMeasured(t.measurement, t.target)) return false
+      if (isOneOf(SINGLE_MEASUREMENTS, t.measurement)) return isMeasured(t.measurement, t.start)
+      return (
+        isOneOf(PAIRED_MEASUREMENTS, t.measurement) &&
+        isObject(t.start) &&
+        isPositive(t.start.left) &&
+        isPositive(t.start.right)
+      )
+    case 'lift':
+      return (
+        isId(t.exerciseId) &&
+        typeof t.exerciseName === 'string' &&
+        isLift(t.target, 1) &&
+        // The best set so far can be a failed attempt with 0 reps.
+        (t.start === null || isLift(t.start, 0))
+      )
+    case 'workouts':
+      return isId(t.target) // a whole number above 0
+    default:
+      return false
+  }
+}
+
+// 0 kg is a real weight: bodyweight exercises are logged that way.
+const isLift = (v: unknown, minReps: number) =>
+  isObject(v) && isNum(v.weightKg) && v.weightKg >= 0 && Number.isInteger(v.reps) && (v.reps as number) >= minReps

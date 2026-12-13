@@ -148,3 +148,99 @@ export interface SetLog {
   /** true = a warm-up set. Missing on sets logged before warm-ups existed (= working sets). */
   warmup?: boolean
 }
+
+/**
+ * A calendar day as a local "YYYY-MM-DD" string. The one exception to "timestamps are epoch
+ * ms": a measurement or a deadline belongs to a day, not to a moment, and must stay on that
+ * day in any time zone. Sorts and compares correctly as plain text. See src/lib/day.ts.
+ */
+export type Day = string
+
+/** Measurements with one value. Body weight is in kg, body fat in %, the rest in cm. */
+export const SINGLE_MEASUREMENTS = ['bodyWeight', 'bodyFat', 'neck', 'shoulders', 'chest', 'waist', 'hips'] as const
+/** Measurements taken on both sides of the body, in cm. */
+export const PAIRED_MEASUREMENTS = ['arm', 'forearm', 'thigh', 'calf'] as const
+
+export type SingleMeasurement = (typeof SINGLE_MEASUREMENTS)[number]
+export type PairedMeasurement = (typeof PAIRED_MEASUREMENTS)[number]
+
+/** One stored value: a single measurement, or one side of a paired one (e.g. "armLeft"). */
+export type MeasurementKey = SingleMeasurement | `${PairedMeasurement}${'Left' | 'Right'}`
+
+export const MEASUREMENT_KEYS: readonly MeasurementKey[] = [
+  ...SINGLE_MEASUREMENTS,
+  ...PAIRED_MEASUREMENTS.flatMap((m) => [`${m}Left`, `${m}Right`] as const),
+]
+
+/** Only the values that were entered; a measurement not taken is missing (never null or 0). */
+export type MeasurementValues = Partial<Record<MeasurementKey, number>>
+
+/** Everything measured on one day. There is at most one entry per day. */
+export interface MeasurementEntry {
+  id?: number
+  day: Day
+  values: MeasurementValues
+  createdAt: number
+  updatedAt: number
+}
+
+interface TargetBase {
+  /** Unique within its goal and never changes, so a target can be recognised after edits. */
+  id: number
+  /** When the target was reached (epoch ms). Once set, it stays ticked. Missing = not reached yet. */
+  reachedAt?: number
+}
+
+/** Reach a body weight or another measurement, e.g. waist 92 → 85 cm. */
+export interface SingleMeasurementTarget extends TargetBase {
+  kind: 'measurement'
+  measurement: SingleMeasurement
+  start: number
+  target: number
+}
+
+/** The same for a left/right measurement: each side has its own start, one target counts for both. */
+export interface PairedMeasurementTarget extends TargetBase {
+  kind: 'measurement'
+  measurement: PairedMeasurement
+  start: { left: number; right: number }
+  target: number
+}
+
+export interface Lift {
+  weightKg: number
+  reps: number
+}
+
+/** Lift a weight for a number of reps. Only for weight × reps exercises, never time exercises. */
+export interface LiftTarget extends TargetBase {
+  kind: 'lift'
+  exerciseId: number
+  /** Snapshot of the name, so the goal stays readable after the exercise is renamed or deleted. */
+  exerciseName: string
+  /** The best set when the target was made; null = the exercise had never been done. */
+  start: Lift | null
+  target: Lift
+}
+
+/** Finish a number of workouts between the goal's start and end day. */
+export interface WorkoutsTarget extends TargetBase {
+  kind: 'workouts'
+  target: number
+}
+
+export type GoalTarget = SingleMeasurementTarget | PairedMeasurementTarget | LiftTarget | WorkoutsTarget
+
+/** A period with a deadline and the targets to reach in it. Progress is computed, never stored. */
+export interface Goal {
+  id?: number
+  name: string
+  startDay: Day
+  /** The deadline: the last day that still counts. */
+  endDay: Day
+  targets: GoalTarget[]
+  /** When the goal was closed (epoch ms). Missing = open. */
+  closedAt?: number
+  createdAt: number
+  updatedAt: number
+}

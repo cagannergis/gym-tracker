@@ -1,14 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import { backupOf, createBackup, isValidWorkout, parseBackup, restoreBackup } from '../db/backup'
 import { db } from '../db/db'
-import type { Exercise, Session, SetLog, Workout } from '../db/types'
+import { MEASUREMENT_KEYS } from '../db/types'
+import type { Exercise, Goal, MeasurementEntry, MeasurementKey, Session, SetLog, Workout } from '../db/types'
+import { mergeLocal } from './mergeLocal'
 import { supabase } from './supabase'
 
 /**
  * Keeps a copy of this phone's data in Supabase. The phone stays the source of truth:
  * each sync makes the cloud match it (upserts what's here, deletes what isn't). The one
  * thing that comes back is templates edited in the cloud (the coach's set targets): newer
- * ones are pulled first. A fresh install downloads the cloud copy instead. The workout in
+ * ones are pulled first. A fresh install downloads the cloud copy instead, keeping the
+ * measurements and goals entered before signing in. The workout in
  * progress never leaves the phone. Offline or signed out = silently skipped.
  */
 
@@ -115,16 +118,29 @@ async function run() {
     const userId = session.user.id
     const full = readStorage(FULL_SYNC_KEY) === '1'
     // One consistent snapshot of the finished data (the same one a backup file gets).
-    const { exercises, workouts, sessions, setLogs } = (await createBackup()).data
-    const [remoteExercises, remoteWorkouts, remoteSessions, remoteSetLogs] = await Promise.all(
-      (['exercises', 'workouts', 'sessions', 'set_logs'] as const).map(remoteIds),
-    )
+    const { exercises, workouts, sessions, setLogs, measurements, goals } = (await createBackup()).data
+    const [remoteExercises, remoteWorkouts, remoteSessions, remoteSetLogs, remoteMeasurements, remoteGoals] =
+      await Promise.all(
+        (['exercises', 'workouts', 'sessions', 'set_logs', 'measurements', 'goals'] as const).map(remoteIds),
+      )
 
-    // A fresh install has nothing but the built-in exercises: mirroring it would wipe the
-    // cloud, so the cloud copy comes down instead.
-    if (workouts.length === 0 && sessions.length === 0 && (remoteWorkouts.size > 0 || remoteSessions.size > 0)) {
+    // A fresh install has no templates or history: mirroring it would wipe the cloud, so the
+    // cloud copy comes down instead. Measurements or goals may already have been entered before
+    // signing in; those are merged into the copy. If the cloud has only measurements and goals,
+    // a phone that has some too is only fresh if it never synced: otherwise deleting one here
+    // would bring it back.
+    const hasRecords = measurements.length > 0 || goals.length > 0
+    const cloudHasTraining = remoteWorkouts.size > 0 || remoteSessions.size > 0
+    const cloudHasRecords = remoteMeasurements.size > 0 || remoteGoals.size > 0
+    if (
+      workouts.length === 0 &&
+      sessions.length === 0 &&
+      (cloudHasTraining || (cloudHasRecords && (!hasRecords || state.lastSyncedAt === null)))
+    ) {
       await download()
       finishRun(null)
+      // The cloud doesn't have the merged records yet: one more run sends them.
+      if (hasRecords) again = true
       return
     }
 
@@ -137,12 +153,17 @@ async function run() {
       upsert('workouts', workouts.map((w) => workoutRow(w, userId))),
       upsert('sessions', sessions.filter(isNew(remoteSessions)).map((s) => sessionRow(s, userId))),
       upsert('set_logs', setLogs.filter(isNew(remoteSetLogs)).map((l) => setLogRow(l, userId))),
+      // These can be edited at any time, so all of them are sent (there are only a few).
+      upsert('measurements', measurements.map((m) => measurementRow(m, userId))),
+      upsert('goals', goals.map((g) => goalRow(g, userId))),
     ])
     await Promise.all([
       deleteMissing('exercises', remoteExercises, exercises),
       deleteMissing('workouts', remoteWorkouts, workouts),
       deleteMissing('sessions', remoteSessions, sessions),
       deleteMissing('set_logs', remoteSetLogs, setLogs),
+      deleteMissing('measurements', remoteMeasurements, measurements),
+      deleteMissing('goals', remoteGoals, goals),
     ])
 
     if (full) removeStorage(FULL_SYNC_KEY)
@@ -195,26 +216,41 @@ async function pullWorkouts(local: Workout[]): Promise<number> {
 
 /**
  * Replaces this phone's data with the cloud copy (fresh install). Goes the same way as
- * restoring a backup file: checked first, then written in one transaction.
+ * restoring a backup file: checked first, then written in one transaction. Measurements and
+ * goals already on the phone are kept (see mergeLocal).
  */
 async function download() {
-  const [exercises, workouts, sessions, setLogs] = await Promise.all([
+  const [exercises, workouts, sessions, setLogs, measurements, goals] = await Promise.all([
     selectAll('exercises', '*'),
     selectAll('workouts', '*'),
     selectAll('sessions', '*'),
     selectAll('set_logs', '*'),
+    selectAll('measurements', '*'),
+    selectAll('goals', '*'),
   ])
   const backup = backupOf({
     exercises: exercises.map(fromExerciseRow),
     workouts: workouts.map(fromWorkoutRow),
     sessions: sessions.map(fromSessionRow),
     setLogs: setLogs.map(fromSetLogRow),
+    measurements: measurements.map(fromMeasurementRow),
+    goals: goals.map(fromGoalRow),
   })
   // Through JSON, exactly like a backup file, so the same checks apply.
-  await restoreBackup(parseBackup(JSON.stringify(backup)))
+  const cloud = parseBackup(JSON.stringify(backup))
+  // Read and replaced in one transaction, so nothing entered during the download is lost.
+  await db.transaction('rw', db.tables, async () => {
+    const [exercises, measurements, goals] = await Promise.all([
+      db.exercises.toArray(),
+      db.measurements.toArray(),
+      db.goals.toArray(),
+    ])
+    mergeLocal(cloud.data, { exercises, measurements, goals })
+    await restoreBackup(cloud)
+  })
 }
 
-type Table = 'exercises' | 'workouts' | 'sessions' | 'set_logs'
+type Table = 'exercises' | 'workouts' | 'sessions' | 'set_logs' | 'measurements' | 'goals'
 
 /** Supabase returns at most 1000 rows per request, so bigger reads and writes go in pages. */
 const PAGE = 1000
@@ -304,6 +340,46 @@ const setLogRow = (l: SetLog, userId: string) => ({
   warmup: l.warmup ?? null,
 })
 
+/** One column per measurement, with its unit. */
+const MEASUREMENT_COLUMNS: Record<MeasurementKey, string> = {
+  bodyWeight: 'body_weight_kg',
+  bodyFat: 'body_fat_pct',
+  neck: 'neck_cm',
+  shoulders: 'shoulders_cm',
+  chest: 'chest_cm',
+  waist: 'waist_cm',
+  hips: 'hips_cm',
+  armLeft: 'arm_left_cm',
+  armRight: 'arm_right_cm',
+  forearmLeft: 'forearm_left_cm',
+  forearmRight: 'forearm_right_cm',
+  thighLeft: 'thigh_left_cm',
+  thighRight: 'thigh_right_cm',
+  calfLeft: 'calf_left_cm',
+  calfRight: 'calf_right_cm',
+}
+
+const measurementRow = (m: MeasurementEntry, userId: string) => ({
+  id: m.id,
+  user_id: userId,
+  day: m.day,
+  ...Object.fromEntries(MEASUREMENT_KEYS.map((key) => [MEASUREMENT_COLUMNS[key], m.values[key] ?? null])),
+  created_at: m.createdAt,
+  updated_at: m.updatedAt,
+})
+
+const goalRow = (g: Goal, userId: string) => ({
+  id: g.id,
+  user_id: userId,
+  name: g.name,
+  start_day: g.startDay,
+  end_day: g.endDay,
+  targets: g.targets,
+  closed_at: g.closedAt ?? null,
+  created_at: g.createdAt,
+  updated_at: g.updatedAt,
+})
+
 // --- Supabase row → Dexie row (null optional fields are left out, as the app stores them) ---
 
 const fromExerciseRow = (r: RemoteRow): Exercise => ({
@@ -346,6 +422,30 @@ const fromSetLogRow = (r: RemoteRow): SetLog => ({
   rir: r.rir,
   completedAt: r.completed_at,
   ...(r.warmup ? { warmup: true } : {}),
+})
+
+const fromMeasurementRow = (r: RemoteRow): MeasurementEntry => ({
+  id: r.id,
+  day: r.day,
+  values: Object.fromEntries(
+    MEASUREMENT_KEYS.filter((key) => r[MEASUREMENT_COLUMNS[key]] != null).map((key) => [
+      key,
+      Number(r[MEASUREMENT_COLUMNS[key]]),
+    ]),
+  ),
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+})
+
+const fromGoalRow = (r: RemoteRow): Goal => ({
+  id: r.id,
+  name: r.name,
+  startDay: r.start_day,
+  endDay: r.end_day,
+  targets: r.targets,
+  ...(r.closed_at != null ? { closedAt: r.closed_at } : {}),
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
 })
 
 // --- localStorage (may be blocked; sync still works, it just forgets these) ---

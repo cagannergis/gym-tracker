@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { SEED_EXERCISES } from './seedExercises'
-import type { Exercise, Session, SetLog, Workout } from './types'
+import type { Exercise, Goal, MeasurementEntry, Session, SetLog, Workout } from './types'
 
 /**
  * The app's only database: IndexedDB in the browser, wrapped by Dexie.
@@ -11,6 +11,8 @@ export const db = new Dexie('gym-tracker') as Dexie & {
   workouts: EntityTable<Workout, 'id'>
   sessions: EntityTable<Session, 'id'>
   setLogs: EntityTable<SetLog, 'id'>
+  measurements: EntityTable<MeasurementEntry, 'id'>
+  goals: EntityTable<Goal, 'id'>
 }
 
 // Schema syntax: the first entry is the primary key ("++id" = auto-increment),
@@ -39,6 +41,13 @@ db.version(2)
         upgradeExerciseToV2(e)
       }),
   )
+
+// v3: body measurements and goals. Only new, empty tables; existing data isn't touched.
+db.version(3).stores({
+  // "&" = unique: the database itself refuses a second entry for the same day.
+  measurements: '++id, &day',
+  goals: '++id',
+})
 
 /**
  * The v1 → v2 change for one exercise (in place). Also used when restoring a v1 backup.
