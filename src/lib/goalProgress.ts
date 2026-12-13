@@ -3,8 +3,9 @@ import { addDays, dayOf, daysBetween, startOfDay } from './day'
 import { workingSets } from './sessionStats'
 
 /*
- * How far along a goal is. Only calculations: no database, no UI. Progress is never stored;
- * it's worked out from the measurements and finished workouts inside the goal's period.
+ * How far along a goal is. Only calculations: no database, no UI. Progress is worked out from
+ * the measurements and finished workouts inside the goal's period. Only the result of a closed
+ * goal is stored (see closedTargets).
  */
 
 export interface GoalData {
@@ -40,6 +41,7 @@ export interface GoalProgress {
   daysLeft: number
   timeUp: boolean
   reachedCount: number
+  allReached: boolean
   /** In the order of `goal.targets`. */
   targets: TargetProgress[]
 }
@@ -63,12 +65,30 @@ export function goalProgress(goal: Goal, data: GoalData, today: Day = dayOf()): 
   }
   const targets = goal.targets.map((t) => targetProgress(t, period))
   const daysLeft = daysBetween(today, goal.endDay)
+  const reachedCount = targets.filter((t) => t.reachedAt !== undefined).length
   return {
     daysLeft,
     timeUp: daysLeft < 0,
-    reachedCount: targets.filter((t) => t.reachedAt !== undefined).length,
+    reachedCount,
+    allReached: targets.length > 0 && reachedCount === targets.length,
     targets,
   }
+}
+
+/** The targets of a goal that's being closed, with their result written into them. */
+export function closedTargets(goal: Goal, data: GoalData): GoalTarget[] {
+  const { targets } = goalProgress(goal, data)
+  return goal.targets.map((target, i) => {
+    const { now, reachedAt } = targets[i]
+    const final = now.kind === 'measurement' ? now.value : now.kind === 'lift' ? now.best : now.done
+    return { ...target, final, ...(reachedAt !== undefined && { reachedAt }) } as GoalTarget
+  })
+}
+
+/** Days from the goal's first day to the day the last target was reached (at least 1). */
+export function daysTaken(goal: Goal, progress: GoalProgress): number {
+  const last = Math.max(...progress.targets.map((t) => t.reachedAt ?? 0))
+  return Math.max(1, daysBetween(goal.startDay, dayOf(last)))
 }
 
 interface Period {
@@ -80,11 +100,21 @@ interface Period {
 }
 
 function targetProgress(target: GoalTarget, period: Period): TargetProgress {
-  const progress = calculate(target, period)
+  const progress = calculate(target, since(target.addedDay, period))
   // Once written down, a tick stays, whatever the later values are.
   const reachedAt = target.reachedAt ?? progress.reachedAt
   if (reachedAt !== undefined) return { now: progress.now, fraction: 1, expected: null, behind: false, reachedAt }
   return period.today > period.goal.endDay ? { ...progress, expected: null, behind: false } : progress
+}
+
+/** For a target added later, only what was recorded from that day on. */
+function since(day: Day | undefined, period: Period): Period {
+  if (day === undefined) return period
+  return {
+    ...period,
+    entries: period.entries.filter((m) => m.day >= day),
+    sessions: period.sessions.filter((s) => dayOf(s.startedAt) >= day),
+  }
 }
 
 function calculate(target: GoalTarget, period: Period): TargetProgress {
@@ -140,7 +170,7 @@ function measurementProgress(target: MeasurementTarget, period: Period): TargetP
   return {
     now: { kind: 'measurement', value: paired ? { left: now[0], right: now[1] } : now[0] },
     fraction,
-    ...pace(period, fraction),
+    ...pace(period, fraction, target.addedDay),
     reachedAt,
   }
 }
@@ -177,7 +207,7 @@ function liftProgress(target: LiftTarget, period: Period): TargetProgress {
   // even pace runs from that day.
   const start = target.start ?? bestLift(workouts[0]?.sets ?? [], goal)
   if (!start) return { now: { kind: 'lift', best: null }, fraction: 0, expected: null, behind: false }
-  const from = target.start ? undefined : dayOf(workouts[0].session.startedAt)
+  const from = target.start ? target.addedDay : dayOf(workouts[0].session.startedAt)
 
   const best = bestLift([start, ...workouts.flatMap((w) => w.sets)], goal) ?? start
   const now = { kind: 'lift', best } as const

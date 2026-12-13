@@ -189,7 +189,18 @@ interface TargetBase {
   id: number
   /** When the target was reached (epoch ms). Once set, it stays ticked. Missing = not reached yet. */
   reachedAt?: number
+  /**
+   * The day it was added to a goal that had already started: nothing before it counts for this
+   * target. Missing = there since the goal's first day. Workouts targets never have it: they
+   * count from the goal's first day.
+   */
+  addedDay?: Day
 }
+
+/*
+ * `final` in the targets below: the last value, written down once when the goal is closed, so
+ * the result stays the same if a measurement or workout is deleted later. Missing = still open.
+ */
 
 /** Reach a body weight or another measurement, e.g. waist 92 → 85 cm. */
 export interface SingleMeasurementTarget extends TargetBase {
@@ -197,6 +208,7 @@ export interface SingleMeasurementTarget extends TargetBase {
   measurement: SingleMeasurement
   start: number
   target: number
+  final?: number
 }
 
 /** The same for a left/right measurement: each side has its own start, one target counts for both. */
@@ -205,6 +217,7 @@ export interface PairedMeasurementTarget extends TargetBase {
   measurement: PairedMeasurement
   start: { left: number; right: number }
   target: number
+  final?: { left: number; right: number }
 }
 
 export interface Lift {
@@ -221,17 +234,21 @@ export interface LiftTarget extends TargetBase {
   /** The best set when the target was made; null = the exercise had never been done. */
   start: Lift | null
   target: Lift
+  /** The best set; null = never done. */
+  final?: Lift | null
 }
 
 /** Finish a number of workouts between the goal's start and end day. */
 export interface WorkoutsTarget extends TargetBase {
   kind: 'workouts'
   target: number
+  /** Workouts done in the goal's period. */
+  final?: number
 }
 
 export type GoalTarget = SingleMeasurementTarget | PairedMeasurementTarget | LiftTarget | WorkoutsTarget
 
-/** A period with a deadline and the targets to reach in it. Progress is computed, never stored. */
+/** A period with a deadline and the targets to reach in it. Progress is computed; only the result of a closed goal is stored. */
 export interface Goal {
   id?: number
   name: string
