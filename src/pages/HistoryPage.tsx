@@ -13,6 +13,7 @@ import { FIRST_PAINT_ROWS, useWarmUp } from '../lib/exerciseList'
 import { formatMinutes, formatNumber } from '../lib/format'
 import { fadeUp, stagger } from '../lib/motion'
 import { sessionTotals } from '../lib/sessionStats'
+import { useGoBack } from '../lib/useGoBack'
 import { useLongPress } from '../lib/useLongPress'
 
 /** Card enter (staggered, from the list's own `stagger`) and exit (after a delete). */
@@ -46,12 +47,13 @@ interface MenuState {
 }
 
 /**
- * History tab: every finished workout, newest first, grouped by month. Tap a card for its
+ * /workouts/history — every finished workout, newest first, grouped by month. Tap a card for its
  * details; hold it to delete it (its logged sets go too, so "Previous" falls back to the
  * workout before).
  */
 export function HistoryPage() {
   const navigate = useNavigate()
+  const goBack = useGoBack('/workouts')
   // Finished workouts, newest first.
   const sessions = useLiveQuery(() =>
     db.sessions
@@ -71,7 +73,7 @@ export function HistoryPage() {
   )
 
   return (
-    <Page title="History">
+    <Page title="History" back={{ label: 'Workouts', onPress: goBack }}>
       {sessions && sessions.length === 0 && (
         <EmptyState
           Icon={ClockArrowRotateLeft}
@@ -148,7 +150,7 @@ const HistoryCard = memo(function HistoryCard({
     <button
       ref={cardRef}
       type="button"
-      onClick={() => onOpen(`/history/${session.id}`)}
+      onClick={() => onOpen(`/workouts/history/${session.id}`)}
       {...longPress}
       // select-none + no touch callout: holding the card must not select text or open the browser menu.
       className={`w-full rounded-3xl border border-white/10 bg-surface text-left transition-transform duration-150 select-none [-webkit-touch-callout:none] active:scale-[0.98] ${

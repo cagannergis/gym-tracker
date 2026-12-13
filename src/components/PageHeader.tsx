@@ -12,7 +12,7 @@ import { HEADER_TOP, HeaderLayerContext } from '../lib/pageHeader'
  */
 const CAPSULE = 'rounded-full border border-white/10 bg-surface shadow-[0_4px_12px_rgba(0,0,0,0.6)]'
 
-interface PageHeaderProps {
+export interface PageHeaderProps {
   title: string
   /** Pages below a tab: a round back button left of the title. `label` says where it goes. */
   back?: { label: string; onPress: () => void }

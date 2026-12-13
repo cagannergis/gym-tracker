@@ -3,23 +3,23 @@ import { Button } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { EmptyState } from '../components/EmptyState'
 import { PageHeader, RoundCapsuleButton } from '../components/PageHeader'
 import { ExerciseSummaryRow, StatTiles } from '../components/WorkoutStats'
 import { db } from '../db/db'
 import { fadeUp, spring, stagger } from '../lib/motion'
+import { useGoBack } from '../lib/useGoBack'
 import { copyText, workoutText } from '../lib/workoutText'
 
 /**
- * /history/:sessionId — one finished workout: when, how long, totals and every exercise
+ * /workouts/history/:sessionId — one finished workout: when, how long, totals and every exercise
  * (tap one to see all its sets). Read-only; deleting is done from the list (hold a card).
  */
 export function HistoryDetailPage() {
   const { sessionId } = useParams()
   const id = Number(sessionId)
-  const navigate = useNavigate()
-  const location = useLocation()
+  const goBack = useGoBack('/workouts/history')
 
   // The session and the exercise names together, so the page is built in one go.
   const data = useLiveQuery(async () => {
@@ -29,13 +29,6 @@ export function HistoryDetailPage() {
     ])
     return { session, exercisesById: new Map(exercises.map((e) => [e.id!, e])) }
   }, [id])
-
-  // Opened from the list → step back in history; opened directly (reload) → replace.
-  const [openedDirectly] = useState(location.key === 'default')
-  function goBack() {
-    if (openedDirectly) navigate('/history', { replace: true })
-    else navigate(-1)
-  }
 
   // Copy button feedback: a check (or a cross) for a moment, then back to the copy icon.
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -53,7 +46,7 @@ export function HistoryDetailPage() {
       <motion.div variants={stagger(0.06)} initial="hidden" animate="show" className="flex flex-col items-center">
         <EmptyState Icon={ClockArrowRotateLeft} title="Workout not found" description="It may have been deleted." />
         <motion.div variants={fadeUp}>
-          <Button variant="secondary" onPress={() => navigate('/history', { replace: true })}>
+          <Button variant="secondary" onPress={goBack}>
             Back to history
           </Button>
         </motion.div>

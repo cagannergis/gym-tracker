@@ -25,6 +25,7 @@ import {
 import { getActiveSession } from '../db/sessions'
 import { formatDaysAgo, formatNumber } from '../lib/format'
 import { fadeUp, pressScale, spring } from '../lib/motion'
+import { useGoBack } from '../lib/useGoBack'
 import { requestFullSync, signIn, signOut, sync, useSyncState } from '../sync/sync'
 
 /** When the last backup was exported, per device. Only a reminder, so browser storage is enough. */
@@ -79,11 +80,12 @@ type Picked =
   | { kind: 'restored'; summary: BackupSummary }
 
 /**
- * Settings: cloud sync (sign-in) and backup files. The data lives on this phone; the
+ * /profile/settings — cloud sync (sign-in) and backup files. The data lives on this phone; the
  * cloud copy is for the coach agent to read, the backup file for keeping it safe.
  * The backup card has a Backup / Restore switch; the card stays put, only its contents change.
  */
 export function SettingsPage() {
+  const goBack = useGoBack('/profile')
   const hasActiveWorkout = useLiveQuery(async () => !!(await getActiveSession()))
   const [mode, setMode] = useState<Mode>('backup')
   const [lastBackupAt, setLastBackupAt] = useState(readLastBackup)
@@ -161,7 +163,7 @@ export function SettingsPage() {
   }
 
   return (
-    <Page title="Settings">
+    <Page title="Settings" back={{ label: 'Profile', onPress: goBack }}>
       <AccountSection />
 
       <motion.section variants={fadeUp} className="flex flex-col gap-3">

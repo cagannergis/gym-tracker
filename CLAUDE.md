@@ -2,7 +2,7 @@
 
 Kişisel, **offline-first** bir **vücut geliştirme antrenman takip uygulaması**. **Android** için yüklenebilir bir **PWA** olarak geliştiriliyor ve tek bir kişi (repo sahibi) tarafından kullanılıyor. Veriler telefonda, IndexedDB'de duruyor ve **asıl kaynak telefon**. Giriş yapılmışsa bir kopyası Supabase'e senkronize edilir (bkz. §5 Senkronizasyon).
 
-- Repo: `CGNN12/gym-tracker` (private). Canlı site: https://gym-tracker.cagannergis.workers.dev (`main`'den otomatik deploy edilir).
+- Repo: `cagannergis/gym-tracker` (private). Canlı site: https://gym-tracker.cagannergis.workers.dev (`main`'den otomatik deploy edilir).
 - Uygulama dili **İngilizce**: arayüz metinleri, egzersiz adları, kod, isimlendirmeler ve kod içi yorumlar.
 - Kullanıcıyla **Türkçe** konuş. **Commit mesajları, PR başlıkları ve PR açıklamaları Türkçe yazılır.** Conventional-commit önekleri (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`) İngilizce kalır.
 
@@ -79,8 +79,8 @@ Her commit'ten önce `npm run build` **ve** `npm run lint` temiz geçmeli. Uyar�
 ```
 src/
   main.tsx               createBrowserRouter (data router, useBlocker için gerekli) + MotionConfig(reducedMotion="user") + requestPersistentStorage()
-  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/summary/:sessionId /workouts/:workoutId /exercises /history /history/:sessionId /settings; "/" ve "*" → /workouts
-  navigation.ts          TABS (sırası sayfa geçiş yönünü belirler), tabIndexOf(), isTabRoot(), pathDepth(), KEEP_VIEW
+  App.tsx                appRoutes (JSX): <AppLayout> → /workouts /workouts/live /workouts/summary/:sessionId /workouts/history /workouts/history/:sessionId /workouts/:workoutId /exercises /goals /profile /profile/settings; eski /history, /history/:sessionId ve /settings yeni adreslere yönlenir; "/" ve "*" → /workouts
+  navigation.ts          TABS (4 sekme; sırası sayfa geçiş yönünü belirler, `add` = yuvarlak + butonunun o sekmedeki işi; `to` yoksa buton soluk ve pasif), tabIndexOf(), isTabRoot(), pathDepth(), KEEP_VIEW
   index.css              import sırası: tailwindcss → @heroui/styles → theme.css → heroui-fixes.css (SIRA ÖNEMLİ)
   theme.css              siyah/beyaz/yeşil/mavi tema (HeroUI değişkenlerinin ezilmesi) + Tailwind `rest` rengi + placeholder düzeltmesi
   heroui-fixes.css       HeroUI hataları için hedefli düzeltmeler (şu an: Drawer'ın sürükleyerek kapatılınca çıkış animasyonu)
@@ -109,13 +109,15 @@ src/
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   ekran klavyesi açıkken true: odakla hemen açık sayılır, sonra sayfa yüksekliği karar verir (klavye geri tuşuyla kapanıp imleç alanda kalsa da false)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
+    useGoBack.ts         alt sayfaların geri butonu: geçmişte bir adım geri; sayfa doğrudan URL ile açıldıysa (history.state.idx = 0) üst sayfaya geçer
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
     AppLayout.tsx        tam ekran sayfa alanı + üstünde sabit başlık katmanı, yüzen WorkoutBanner ve BottomNav
     AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
     WorkoutBanner.tsx    antrenman sürerken sekme sayfalarında alt menünün üstünde "devam ediyor" kartı (süre / mavi mola); uygulama geneli Wake Lock ve başka sayfada mola bitişi (titreşim + "Rest over"); --banner-space
-    BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi; klavye açıkken ve sekme olmayan sayfalarda gizlenir
-    Page.tsx             sekme sayfası iskeleti: PageHeader + sırayla (stagger) beliren içerik
+    BottomNav.tsx        yüzen kapsül alt menü (sadece ikon), layoutId göstergesi, sağında sabit yuvarlak + butonu; klavye açıkken ve sekme olmayan sayfalarda gizlenir
+    DumbbellIcon.tsx     Workouts sekmesinin halter ikonu (Gravity setinde yok; aynı 16x16 ızgara ve 1.5 çizgi)
+    Page.tsx             sayfa iskeleti: PageHeader + sırayla (stagger) beliren içerik; `back` verilirse (History, Settings) alt sayfa boşluğunu kendisi ekler
     PageHeader.tsx       üstte yüzen satır (AppLayout'taki sabit katmana portal, sayfada sadece aynı yükseklikte boşluk): isteğe bağlı yuvarlak geri butonu, başlık kapsülü, sağda `action` alanı (sekme sayfaları, şablon düzenleyici, geçmiş detayı ortak); RoundCapsuleButton (aynı satırın yuvarlak ikon butonu)
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
@@ -135,14 +137,16 @@ src/
     SetNumber.tsx        SET sütunu: dokununca ısınma (turuncu-sarı "W") ↔ normal set, numaralar kayarak güncellenir
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
-    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
+    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), sağ üstte yuvarlak History butonu, ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
     LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
-    HistoryPage.tsx      biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
-    HistoryDetailPage.tsx /history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
-    SettingsPage.tsx     "Cloud sync" kartı (giriş formu ya da hesap + ince kırmızı Sign out badge'i, "Last synced", Sync now, hata satırı) + yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
+    GoalsPage.tsx        "Coming soon" (hedefler sonraki fazda)
+    ProfilePage.tsx      sağ üstte dişli → Settings; "Coming soon" (vücut ölçüleri sonraki fazda)
+    HistoryPage.tsx      /workouts/history: biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
+    HistoryDetailPage.tsx /workouts/history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
+    SettingsPage.tsx     /profile/settings: "Cloud sync" kartı (giriş formu ya da hesap + ince kırmızı Sign out badge'i, "Last synced", Sync now, hata satırı) + yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
 ```
@@ -251,6 +255,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
+- **Alt menüde dört sekme, sadece ikon:** Workouts, Exercises, Goals, Profile. Görünür yazı yok, erişilebilir adlar (`aria-label`) var. History, Workouts'un (sağ üstte sadece ikonlu yuvarlak buton); Settings, Profile'ın (sağ üstte dişli) alt sayfası. Bu iki sayfada alt menü ve "devam ediyor" kartı görünmez.
+- **Yuvarlak + butonu sabit:** Her sekmede aynı yer ve boyutta, yeşil üstüne siyah +. Yaptığı iş sekmeye göre değişir (Workouts: yeni şablon, Exercises: yeni egzersiz paneli). Açılır menü yok. Henüz işi olmayan sekmede (Goals, Profile) soluk ve pasif durur, kaybolmaz.
 - **Sayfa başlıkları sabit, yüzen kapsüller:** Opak zemin (blur yok), tam yuvarlak, ince beyaz çerçeve (`border-white/10`), 52px yüksek. Sayfa kayarken yerinden oynamaz, içerik altından geçer ve kapsülün üstünde siyaha solar (antrenman ekranıyla aynı). Kapsülün yanına dokunmak alttaki içeriğe ulaşır. **Sekme değişirken kapsül kaymaz:** yerinde kalır, sadece yazısı değişir (kullanıcı telefonda sayfayla birlikte kaymasını beğenmedi). Bu yüzden `PageHeader` satırı sayfanın içine değil, `AppLayout`'taki sabit katmana çizer (portal). Büyük başlıklarda dikey "zıplama" yok. Alt sayfalarda geri butonu başlığın solunda yuvarlak bir kapsül; uzun antrenman adları "…" ile kesilir.
 - **Egzersizler'de kas grubu başlıkları:** Küçük kapsüller; kaydırırken başlık kapsülünün 8px altına yapışırlar (`BELOW_HEADER`), liste yanlarından görünür.
 - **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
@@ -366,6 +372,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #27–#28 süre ile ölçülen egzersizler (Plank): şablonda, antrenmanda, özette, geçmişte ve metinde TIME
 - Workouts listesinde şablonları basılı tutup sürükleyerek sıralama
 - Yüzen başlık kapsülleri (sekme sayfaları, şablon düzenleyici, geçmiş detayı)
+- Yeni alt menü (dört ikonlu sekme + sabit + butonu); History ve Settings alt sayfa oldu, Goals ve Profile sayfaları "Coming soon"
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
