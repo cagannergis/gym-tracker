@@ -1,7 +1,9 @@
+import { dayOf, startOfDay } from '../lib/day'
+import { closedTargets, type GoalData } from '../lib/goalProgress'
 import { sync } from '../sync/sync'
 import { isValidGoal } from './backup'
 import { db } from './db'
-import type { Goal, GoalTarget } from './types'
+import type { Day, Goal, GoalTarget } from './types'
 
 // Omit on a union keeps only the shared fields; this applies it to each kind of target.
 type WithOptionalId<T> = T extends GoalTarget ? Omit<T, 'id'> & { id?: number } : never
@@ -16,32 +18,90 @@ export interface GoalDraft extends Pick<Goal, 'name' | 'startDay' | 'endDay'> {
 /** Creates a goal. Returns its id. */
 export async function createGoal(draft: GoalDraft): Promise<number> {
   const id = await db.transaction('rw', db.goals, db.exercises, async () => {
-    const now = Date.now()
-    const { name, startDay, endDay } = draft
-    const goal: Goal = { name, startDay, endDay, targets: withIds(draft.targets, []), createdAt: now, updatedAt: now }
-    await assertValid(goal, [])
-    return (await db.goals.add(goal))!
+    return addGoal(draft)
   })
   void sync()
   return id
 }
 
 /**
- * Updates the given fields of a goal. `targets` is the whole new list: targets keep their id
- * and reachedAt if they're passed along. `closedAt: undefined` opens a closed goal again.
+ * Starts a new period for a goal that ended: creates the new goal and closes the old one. One
+ * transaction, so there's never only half of it. Returns the new goal's id.
  */
-export async function updateGoal(id: number, changes: Partial<GoalDraft> & { closedAt?: number }): Promise<void> {
+export async function startNewPeriod(endedId: number, draft: GoalDraft): Promise<number> {
+  const id = await db.transaction('rw', db.goals, db.exercises, db.measurements, db.sessions, async () => {
+    await close(endedId)
+    return addGoal(draft)
+  })
+  void sync()
+  return id
+}
+
+/** Moves a goal to Past goals and writes down its result. It can't be edited afterwards. */
+export async function closeGoal(id: number): Promise<void> {
+  await db.transaction('rw', db.goals, db.measurements, db.sessions, () => close(id))
+  void sync()
+}
+
+/** What can count for goals that start on `from` or later. */
+export async function loadGoalData(from: Day): Promise<GoalData> {
+  const [measurements, sessions] = await Promise.all([
+    db.measurements.where('day').aboveOrEqual(from).toArray(),
+    db.sessions
+      .where('startedAt')
+      .aboveOrEqual(startOfDay(from))
+      .filter((s) => s.finishedAt !== null)
+      .toArray(),
+  ])
+  return { measurements, sessions }
+}
+
+/** Runs inside the caller's transaction. */
+async function addGoal({ name, startDay, endDay, targets }: GoalDraft): Promise<number> {
+  const now = Date.now()
+  const goal: Goal = { name, startDay, endDay, targets: withIds(targets, []), createdAt: now, updatedAt: now }
+  await assertValid(goal, [])
+  return (await db.goals.add(goal))!
+}
+
+/** Runs inside the caller's transaction. A goal that is already closed keeps its result. */
+async function close(id: number) {
+  const goal = await db.goals.get(id)
+  if (!goal || goal.closedAt !== undefined) return
+  const now = Date.now()
+  const closed: Goal = {
+    ...goal,
+    targets: closedTargets(goal, await loadGoalData(goal.startDay)),
+    closedAt: now,
+    updatedAt: now,
+  }
+  if (!isValidGoal(closed)) throw new Error('Invalid goal.')
+  await db.goals.put(closed)
+}
+
+/**
+ * Updates the given fields of a goal. `targets` is the whole new list: targets keep their id
+ * and reachedAt if they're passed along. New ones count from today on (see addedDay).
+ */
+export async function updateGoal(id: number, changes: Partial<GoalDraft>): Promise<void> {
   await db.transaction('rw', db.goals, db.exercises, async () => {
     const existing = await db.goals.get(id)
-    if (!existing) throw new Error('This goal no longer exists.')
+    if (!existing || existing.closedAt !== undefined) throw new Error('This goal no longer exists or is closed.')
+    const today = dayOf()
     const { targets, ...fields } = changes
     const goal: Goal = {
       ...existing,
       ...fields,
-      targets: targets ? withIds(targets, existing.targets) : existing.targets,
+      targets: targets
+        ? withIds(
+            targets.map((t) =>
+              t.id === undefined && t.kind !== 'workouts' && today > existing.startDay ? { ...t, addedDay: today } : t,
+            ),
+            existing.targets,
+          )
+        : existing.targets,
       updatedAt: Date.now(),
     }
-    if (goal.closedAt === undefined) delete goal.closedAt
     await assertValid(goal, existing.targets)
     await db.goals.put(goal)
   })

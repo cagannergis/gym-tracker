@@ -14,6 +14,8 @@ interface ConfirmDeleteButtonProps {
    * available to screen readers.
    */
   iconWhenArmed?: boolean
+  /** 'secondary' for something that can't be undone but deletes nothing (closing a goal). */
+  variant?: 'danger-soft' | 'secondary'
   size?: 'sm' | 'md' | 'lg'
   className?: string
 }
@@ -26,6 +28,7 @@ export function ConfirmDeleteButton({
   onConfirm,
   label = 'Delete',
   iconWhenArmed = false,
+  variant = 'danger-soft',
   size,
   className,
 }: ConfirmDeleteButtonProps) {
@@ -34,7 +37,7 @@ export function ConfirmDeleteButton({
 
   return (
     <Button
-      variant="danger-soft"
+      variant={variant}
       size={size}
       onPress={() => (armed ? onConfirm() : setArmed(true))}
       aria-label={armed ? armedLabel : label}

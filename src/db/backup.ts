@@ -278,32 +278,36 @@ const isGoal = (r: Row) =>
   isNum(r.updatedAt) &&
   rowsOk(r.targets, isTarget)
 
+// `final` is only there once the goal is closed, `addedDay` only on targets added later.
 function isTarget(t: Row): boolean {
-  if (!isNumOrMissing(t.reachedAt)) return false
+  if (!isNumOrMissing(t.reachedAt) || !(t.addedDay === undefined || isDay(t.addedDay))) return false
+  const open = t.final === undefined
   switch (t.kind) {
-    case 'measurement':
+    case 'measurement': {
       if (!isMeasured(t.measurement, t.target)) return false
-      if (isOneOf(SINGLE_MEASUREMENTS, t.measurement)) return isMeasured(t.measurement, t.start)
-      return (
-        isOneOf(PAIRED_MEASUREMENTS, t.measurement) &&
-        isObject(t.start) &&
-        isPositive(t.start.left) &&
-        isPositive(t.start.right)
-      )
+      const single = isOneOf(SINGLE_MEASUREMENTS, t.measurement)
+      if (!single && !isOneOf(PAIRED_MEASUREMENTS, t.measurement)) return false
+      const isValue = (v: unknown) => (single ? isMeasured(t.measurement, v) : isBothSides(v))
+      return isValue(t.start) && (open || isValue(t.final))
+    }
     case 'lift':
       return (
         isId(t.exerciseId) &&
         typeof t.exerciseName === 'string' &&
         isLift(t.target, 1) &&
         // The best set so far can be a failed attempt with 0 reps.
-        (t.start === null || isLift(t.start, 0))
+        (t.start === null || isLift(t.start, 0)) &&
+        (open || t.final === null || isLift(t.final, 0))
       )
     case 'workouts':
-      return isId(t.target) // a whole number above 0
+      // Whole numbers: a target above 0, but maybe no workouts done.
+      return isId(t.target) && (open || t.final === 0 || isId(t.final))
     default:
       return false
   }
 }
+
+const isBothSides = (v: unknown) => isObject(v) && isPositive(v.left) && isPositive(v.right)
 
 // 0 kg is a real weight: bodyweight exercises are logged that way.
 const isLift = (v: unknown, minReps: number) =>

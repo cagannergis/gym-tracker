@@ -27,6 +27,14 @@ export function isNewMeasurement(state: unknown): boolean {
   return typeof state === 'object' && state !== null && 'newMeasurement' in state
 }
 
+/** Router state for /goals/new: start a new period for this goal, which has ended. */
+export const newPeriodOf = (goalId: number) => ({ newPeriodOf: goalId })
+
+export function endedGoalOf(state: unknown): number | undefined {
+  if (typeof state !== 'object' || state === null || !('newPeriodOf' in state)) return undefined
+  return Number(state.newPeriodOf)
+}
+
 /**
  * The tabs, left to right. The order also drives page-transition direction: moving to a
  * tab further right slides content in from the right.

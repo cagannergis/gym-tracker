@@ -27,6 +27,8 @@ export interface MeasurementDraft extends DraftBase {
   /** Which start values the form asks for, because they were never measured. */
   askStart: boolean[]
   target: number | null
+  /** A target from the previous period that was reached after its deadline: there's nothing left to do for it. */
+  alreadyMet?: number
 }
 
 export interface LiftDraft extends DraftBase {
@@ -77,6 +79,25 @@ export function editTarget(saved: GoalTarget, key = nextKey++): TargetDraft {
   }
 }
 
+/**
+ * An unfinished target of an ended goal, carried into a new one: the same value to reach,
+ * starting from where things are now. `history` is for lifts (see LiftDraft).
+ */
+export function carryOver(old: GoalTarget, latest: LatestValues, history: Lift[]): TargetDraft {
+  switch (old.kind) {
+    case 'measurement': {
+      const draft = newMeasurement(old.measurement, latest)
+      const up = (typeof old.start === 'number' ? [old.start] : Object.values(old.start)).some((s) => s < old.target)
+      const met = draft.start.every((v) => v !== null && (up ? v >= old.target : v <= old.target))
+      return { ...draft, target: old.target, ...(met && { alreadyMet: old.target }) }
+    }
+    case 'lift':
+      return { ...newLift(old.exerciseId, old.exerciseName, history), ...old.target }
+    case 'workouts':
+      return { ...newWorkouts(), target: old.target }
+  }
+}
+
 /** The best set a lift target starts from; null = never done. */
 export function liftStart(draft: LiftDraft): Lift | null {
   if (draft.saved?.kind === 'lift') return draft.saved.start
@@ -100,7 +121,7 @@ export function targetProblem(draft: TargetDraft): { text: string; incomplete: b
       const goal = draft.target
       if (goal === null) return missing('Enter a target')
       const start = draft.start as number[]
-      if (start.every((s) => s === goal)) return wrong("You're already there")
+      if (goal === draft.alreadyMet || start.every((s) => s === goal)) return wrong("You're already there")
       if (start.some((s) => s < goal) && start.some((s) => s > goal)) {
         return wrong('Pick a target above or below both sides')
       }
@@ -139,7 +160,7 @@ export function isChanged(draft: TargetDraft): boolean {
 export function toTarget(draft: TargetDraft): GoalTargetDraft {
   const { saved } = draft
   if (saved && !isChanged(draft)) return saved
-  const kept = saved ? { id: saved.id } : {}
+  const kept = saved ? { id: saved.id, ...(saved.addedDay && { addedDay: saved.addedDay }) } : {}
   switch (draft.kind) {
     case 'measurement': {
       const { measurement } = draft
