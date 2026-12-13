@@ -88,7 +88,7 @@ src/
     types.ts             Exercise, Workout, WorkoutExercise, TemplateSet, Session, SetLog, MeasurementEntry, Goal (+ GoalTarget), MUSCLE_GROUPS, EQUIPMENT, MEASUREMENT_KEYS
     workouts.ts          şablon kaydet/sil, aynı isim kontrolü, compareWorkouts (liste sırası) + reorderWorkouts, deleteExercise (egzersizi şablonlardan da temizler), set sabitleri
     sessions.ts          canlı antrenman: başlat (tek aktif), canlı durumu kaydet, bitir (SetLog'lar tek transaction'da), iptal, getPreviousSets; deleteSession (geçmişten, SetLog'larıyla)
-    measurements.ts      vücut ölçüleri: saveMeasurements (aynı gün birleşir), updateMeasurements, deleteMeasurements, getLatestValues (her ölçünün en yeni değeri)
+    measurements.ts      vücut ölçüleri: saveMeasurements (aynı gün birleşir), updateMeasurements, deleteMeasurements, getLatestValues(before?) (her ölçünün en yeni değeri, günü ve bir önceki değeri; `before` verilirse sadece o günden öncekiler)
     goals.ts             hedefler: createGoal, updateGoal, deleteGoal; yeni alt hedeflere id verir
     backup.ts            yedekleme: createBackup (bütün DB tek JSON, devam eden antrenman hariç), parseBackup (doğrulama, okunur hata mesajları, eski şema yedeklerini yükseltir), restoreBackup (her şeyi tek transaction'da değiştirir; antrenman sürerken reddeder), backupOf, isValidWorkout (buluttan gelen şablonun kontrolü), isValidMeasurement / isValidGoal (kaydederken de aynı kontrol)
     db.ts                Dexie şeması v1 + v2 (sadece veri yükseltmesi: hazır Plank → süre egzersizi, upgradeExerciseToV2) + v3 (measurements ve goals tabloları), ilk açılışta seed, requestPersistentStorage()
@@ -99,8 +99,9 @@ src/
     mergeLocal.ts        yeni kurulumda giriş yapmadan önce girilen ölçüm ve hedefleri inen bulut kopyasına ekler
   lib/
     motion.ts            spring.{snappy,smooth,bouncy}, fadeUp, stagger(), pressScale
-    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatSetResult → "60 kg × 8" / süre setinde "1:00", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago"
-    day.ts               dayOf(ms) → yerel "YYYY-MM-DD", isDay (gerçek bir gün mü)
+    format.ts            formatDuration(sn) → "m:ss", formatElapsed(ms) → "m:ss" / "h:mm:ss", formatSet → "30x12", formatSetResult → "60 kg × 8" / süre setinde "1:00", formatMinutes(ms) → "48 min", formatNumber → "2,040", formatDaysAgo → "today" / "yesterday" / "3 days ago", formatChange → "+0.5" / "−1.5" / "±0", formatDay → "Today" / "Yesterday" / "Sun, Dec 6"
+    day.ts               dayOf(ms) → yerel "YYYY-MM-DD", isDay (gerçek bir gün mü), startOfDay(day) → yerel gece yarısı (ms)
+    measurementInfo.ts   her ölçünün adı, birimi ve yazım hatasına karşı sınırları (sadece giriş paneli uygular)
     sessionStats.ts      workingSets, isTimeSet, setVolume, totalDuration, bestSet (en ağır, eşitse çok tekrarlı; süre setinde en uzun), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
     workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
@@ -110,6 +111,7 @@ src/
     useKeyboardOpen.ts   ekran klavyesi açıkken true: odakla hemen açık sayılır, sonra sayfa yüksekliği karar verir (klavye geri tuşuyla kapanıp imleç alanda kalsa da false)
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
     useGoBack.ts         alt sayfaların geri butonu: geçmişte bir adım geri; sayfa doğrudan URL ile açıldıysa (history.state.idx = 0) üst sayfaya geçer
+    useAddRequest.ts     yuvarlak + butonunun router state'iyle istediği paneli açar (Exercises, Profile), state'i temizler
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
     AppLayout.tsx        tam ekran sayfa alanı + üstünde sabit başlık katmanı, yüzen WorkoutBanner ve BottomNav
@@ -127,6 +129,7 @@ src/
     NoteSheet.tsx        NoteButton (sarı daire) + NoteSheet (daireden büyüyen not kartı, MorphSheet; yazarken gecikmeli kaydeder, 50 kelime sınırı)
     RestCapsule.tsx      antrenmandaki mola geri sayımı: altta yüzen kapsül, eriyen dolgu, dokununca −30/Skip/+30, "Rest over"
     ExerciseFormSheet.tsx HeroUI Drawer tabanlı alt panel: egzersiz ekleme/düzenleme (Track: Weight & reps | Time)
+    MeasurementSheet.tsx HeroUI Drawer tabanlı "New measurement" paneli: gün (Android'in takvimi) + gövde / kol-bacak alanları, hepsi isteğe bağlı
     ExercisePickerSheet.tsx şablona egzersiz seçme paneli (arama, filtre, çoklu seçim)
     SetList.tsx          şablondaki setler: SET | KG | REPS satırları (süre egzersizinde SET | TIME), sola kaydırarak silme, "Add set"; NumberCell, DurationCell (mikrodalga tarzı m:ss girişi) ve SwipeToDelete'i de dışa açar
     LiveSetList.tsx      antrenmandaki setler: SET | PREVIOUS | KG | REPS | RIR | ✓ (süre egzersizinde SET | PREVIOUS | TIME | ✓; tik, kg+tekrar ya da süre dolunca belirir), sola kaydırarak silme; LiveSet (bellekteki React anahtarlı set)
@@ -143,10 +146,10 @@ src/
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
     ExercisesPage.tsx    egzersiz kütüphanesi: arama, kas grubu filtresi, bölümlenmiş animasyonlu liste, ekle/düzenle paneli
     GoalsPage.tsx        "Coming soon" (hedefler sonraki fazda)
-    ProfilePage.tsx      sağ üstte dişli → Settings; "Coming soon" (vücut ölçüleri sonraki fazda)
+    ProfilePage.tsx      sağ üstte dişli → Settings; kilo büyük kartta, değeri olan diğer ölçüler altında listede (son değer, değişim, kaç gün önce); + → MeasurementSheet
     HistoryPage.tsx      /workouts/history: biten antrenmanlar: en yeni üstte, aylara göre gruplu kartlar (ad, tarih, süre · set · hacim; egzersiz adları yok), basılı tutunca silme, FIRST_PAINT_ROWS kalıbı
     HistoryDetailPage.tsx /workouts/history/:sessionId: tarih + saat, sağda kopyala butonu (metin olarak panoya, ✓ geri bildirimi), StatTiles, açılır egzersiz satırları (salt okunur)
-    SettingsPage.tsx     /profile/settings: "Cloud sync" kartı (giriş formu ya da hesap + ince kırmızı Sign out badge'i, "Last synced", Sync now, hata satırı) + yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi → iki dokunuşlu "Replace all data"
+    SettingsPage.tsx     /profile/settings: "Cloud sync" kartı (giriş formu ya da hesap + ince kırmızı Sign out badge'i, "Last synced", Sync now, hata satırı) + yedekleme: tek kart + Backup | Restore seçici (kayan yeşil gösterge; kart sabit, iki taraf aynı grid hücresinde, sadece metin/buton değişir). Download (+ destekleniyorsa Share), "Last backup" (localStorage), dosya seç → içerik önizlemesi (ölçüm ve hedef sayıları dahil; v3'ten eski yedek telefondaki ölçüm/hedefleri silecekse kırmızı uyarı) → iki dokunuşlu "Replace all data"
 .github/workflows/ci.yml PR'larda ve main'de CI (lint + build); main'e push'ta CD (deploy)
 wrangler.jsonc           sadece statik dosya sunan Worker, not_found_handling = single-page-application
 ```
@@ -256,7 +259,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
 - **Alt menüde dört sekme, sadece ikon:** Workouts, Exercises, Goals, Profile. Görünür yazı yok, erişilebilir adlar (`aria-label`) var. History, Workouts'un (sağ üstte sadece ikonlu yuvarlak buton); Settings, Profile'ın (sağ üstte dişli) alt sayfası. Bu iki sayfada alt menü ve "devam ediyor" kartı görünmez.
-- **Yuvarlak + butonu sabit:** Her sekmede aynı yer ve boyutta, yeşil üstüne siyah +. Yaptığı iş sekmeye göre değişir (Workouts: yeni şablon, Exercises: yeni egzersiz paneli). Açılır menü yok. Henüz işi olmayan sekmede (Goals, Profile) soluk ve pasif durur, kaybolmaz.
+- **Yuvarlak + butonu sabit:** Her sekmede aynı yer ve boyutta, yeşil üstüne siyah +. Yaptığı iş sekmeye göre değişir (Workouts: yeni şablon, Exercises: yeni egzersiz paneli, Profile: yeni ölçüm paneli). Açılır menü yok. Henüz işi olmayan sekmede (Goals) soluk ve pasif durur, kaybolmaz.
 - **Sayfa başlıkları sabit, yüzen kapsüller:** Opak zemin (blur yok), tam yuvarlak, ince beyaz çerçeve (`border-white/10`), 52px yüksek. Sayfa kayarken yerinden oynamaz, içerik altından geçer ve kapsülün üstünde siyaha solar (antrenman ekranıyla aynı). Kapsülün yanına dokunmak alttaki içeriğe ulaşır. **Sekme değişirken kapsül kaymaz:** yerinde kalır, sadece yazısı değişir (kullanıcı telefonda sayfayla birlikte kaymasını beğenmedi). Bu yüzden `PageHeader` satırı sayfanın içine değil, `AppLayout`'taki sabit katmana çizer (portal). Büyük başlıklarda dikey "zıplama" yok. Alt sayfalarda geri butonu başlığın solunda yuvarlak bir kapsül; uzun antrenman adları "…" ile kesilir.
 - **Egzersizler'de kas grubu başlıkları:** Küçük kapsüller; kaydırırken başlık kapsülünün 8px altına yapışırlar (`BELOW_HEADER`), liste yanlarından görünür.
 - **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
@@ -264,6 +267,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
 - **Silme:** Geri alınamayan işlemler iki dokunuş ister ("Delete" → "Tap again to delete"). Küçük butonlarda genişlik sabit kalır, ikinci durumda çöp ikonu gösterilir.
 - **Şablon düzenleyici:** Save sayfada kalır ("Saved" gösterir). Şablon silme listede karta basılı tutarak yapılır, düzenleyicide Delete yok. Kaydedilmemiş değişiklikle çıkarken ortada bir `AlertDialog` sorar. Setler sola kaydırılarak silinir (satırda "×" yok). Kapalı egzersiz kartında: ad, ekipman, set sayısı ve mavi mola hapı (kg/tekrar yok). Mola hapı büyüyerek `RestTimePicker`'lı bir karta dönüşür (`MorphSheet`). Egzersizler, kart başlığına basılı tutup sürükleyerek sıralanır. Sürükleme başlarken açık kart kapanır.
+- **Ölçümler:** Değişim her zaman nötr renkte ve işaretli ("−0.6", aynıysa "±0"), yeşil/kırmızı değil; iyi mi kötü mü hedefe bağlı. Tek kayıt varsa değişim yok. Sol/sağ ölçüler tek satırda iki sütun (L / R); günleri farklıysa her taraf kendi gününü gösterir. Tek ondalık hane yazılır (virgül ya da nokta).
+- **Ölçüm paneli:** Boş alandaki silik sayı, seçili günden önceki son değerdir, kaydedilmez. O günün kaydı varsa değerleri dolu gelir; boşaltılan alan silinir. Gün değişince yazılanlar taşınır, boşaltılmış alanlar taşınmaz (yeni günün görülmemiş değeri silinmesin diye). Sınır dışı değerde alanın altında "30–250 kg" gibi uyarı çıkar, Save kapanır.
 - **Otomatik odak yok:** Bir panel açılınca inputlara otomatik odak verilmez, çünkü klavyeyi açıyor.
 
 **Performans kuralları (Egzersizler sayfasında zor yoldan öğrenildi):**
@@ -372,7 +377,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - #27–#28 süre ile ölçülen egzersizler (Plank): şablonda, antrenmanda, özette, geçmişte ve metinde TIME
 - Workouts listesinde şablonları basılı tutup sürükleyerek sıralama
 - Yüzen başlık kapsülleri (sekme sayfaları, şablon düzenleyici, geçmiş detayı)
-- Yeni alt menü (dört ikonlu sekme + sabit + butonu); History ve Settings alt sayfa oldu, Goals ve Profile sayfaları "Coming soon"
+- Yeni alt menü (dört ikonlu sekme + sabit + butonu); History ve Settings alt sayfa oldu, Goals sayfası "Coming soon"
+- Vücut ölçüleri (5a): + ile ölçüm girme, Profile sayfası, yedek önizlemesinde ölçüm ve hedef sayıları
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 

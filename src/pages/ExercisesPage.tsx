@@ -2,8 +2,7 @@ import { ChevronRight, Magnifier } from '@gravity-ui/icons'
 import { Button, Chip, SearchField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, LayoutGroup, motion, type Variants } from 'motion/react'
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { ChipPicker } from '../components/ChipPicker'
 import { ExerciseFormSheet } from '../components/ExerciseFormSheet'
 import { Page } from '../components/Page'
@@ -12,7 +11,8 @@ import { type Exercise } from '../db/types'
 import { FIRST_PAINT_ROWS, groupExercises, MUSCLE_FILTERS, useWarmUp, type MuscleFilter } from '../lib/exerciseList'
 import { fadeUp, spring } from '../lib/motion'
 import { BELOW_HEADER } from '../lib/pageHeader'
-import { isNewExercise, KEEP_VIEW } from '../navigation'
+import { useAddRequest } from '../lib/useAddRequest'
+import { isNewExercise } from '../navigation'
 
 /**
  * Row/section enter & exit. `custom` = whether this change should animate:
@@ -37,21 +37,11 @@ export function ExercisesPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editing, setEditing] = useState<Exercise | undefined>()
 
-  // "New exercise" from the round + button arrives here with router state: open the sheet empty
-  // (once per navigation, even when already on this page), then drop the state so going
-  // back to this history entry doesn't open it again.
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [handledKey, setHandledKey] = useState<string | null>(null)
-  const wantsNew = isNewExercise(location.state)
-  if (wantsNew && location.key !== handledKey) {
-    setHandledKey(location.key)
+  // "New exercise" from the round + button: open the sheet empty.
+  useAddRequest(isNewExercise, () => {
     setEditing(undefined)
     setSheetOpen(true)
-  }
-  useEffect(() => {
-    if (wantsNew) navigate(location.pathname, { replace: true, state: KEEP_VIEW })
-  }, [wantsNew, navigate, location.pathname])
+  })
 
   // The search box updates `query` immediately (so typing never lags); the list reads
   // this deferred copy, which React updates as a low-priority render.

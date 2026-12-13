@@ -15,6 +15,8 @@ export interface Backup {
   /** db.verno at export time. A backup from a newer schema can't be restored by an older app. */
   schemaVersion: number
   exportedAt: number
+  /** Set while reading an older file: the schema version it was made with. Never in the file itself. */
+  upgradedFrom?: number
   data: {
     exercises: Exercise[]
     workouts: Workout[]
@@ -31,6 +33,11 @@ export interface BackupSummary {
   exercises: number
   workouts: number
   sessions: number
+  /** Days with measurements. */
+  measurements: number
+  goals: number
+  /** Made before the app had measurements and goals (schema v3), so restoring it leaves none. */
+  predatesMeasurements: boolean
 }
 
 export const summarize = (b: Backup): BackupSummary => ({
@@ -38,6 +45,9 @@ export const summarize = (b: Backup): BackupSummary => ({
   exercises: b.data.exercises.length,
   workouts: b.data.workouts.length,
   sessions: b.data.sessions.length,
+  measurements: b.data.measurements.length,
+  goals: b.data.goals.length,
+  predatesMeasurements: (b.upgradedFrom ?? b.schemaVersion) < 3,
 })
 
 /**
@@ -135,6 +145,7 @@ export function parseBackup(text: string): Backup {
 /** Brings a backup from an older database schema up to the current one. */
 function upgrade(backup: Backup): Backup {
   if (backup.schemaVersion < 2) backup.data.exercises.forEach(upgradeExerciseToV2)
+  if (backup.schemaVersion < db.verno) backup.upgradedFrom = backup.schemaVersion
   backup.schemaVersion = db.verno
   return backup
 }

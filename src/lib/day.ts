@@ -7,6 +7,12 @@ export function dayOf(time: number = Date.now()): Day {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** Local midnight at the start of a day, in epoch ms (`new Date(day)` would read it as UTC). */
+export function startOfDay(day: Day): number {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d).getTime()
+}
+
 /** A real calendar day written as "YYYY-MM-DD" ("2026-02-30" isn't one). */
 export function isDay(v: unknown): v is Day {
   if (typeof v !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(v)) return false

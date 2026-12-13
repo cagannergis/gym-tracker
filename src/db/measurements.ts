@@ -46,20 +46,28 @@ export async function deleteMeasurements(id: number): Promise<void> {
 export interface LatestValue {
   value: number
   day: Day
+  /** The value before that of the same measurement; missing if it was only measured once. */
+  previous?: number
 }
 
-/** The newest value of every measurement; ones never taken are missing. */
-export async function getLatestValues(): Promise<Partial<Record<MeasurementKey, LatestValue>>> {
+/**
+ * The newest value of every measurement; ones never taken are missing. With `before`, only
+ * days earlier than that one count.
+ */
+export async function getLatestValues(before?: Day): Promise<Partial<Record<MeasurementKey, LatestValue>>> {
   const latest: Partial<Record<MeasurementKey, LatestValue>> = {}
-  // Newest day first, stopping as soon as every measurement has been found.
-  await db.measurements
-    .orderBy('day')
+  const days = before === undefined ? db.measurements.orderBy('day') : db.measurements.where('day').below(before)
+  // Newest day first, stopping as soon as everything has been found.
+  await days
     .reverse()
-    .until(() => MEASUREMENT_KEYS.every((key) => latest[key]))
+    .until(() => MEASUREMENT_KEYS.every((key) => latest[key]?.previous !== undefined))
     .each(({ day, values }) => {
       for (const key of MEASUREMENT_KEYS) {
         const value = values[key]
-        if (value !== undefined) latest[key] ??= { value, day }
+        if (value === undefined) continue
+        const newest = latest[key]
+        if (!newest) latest[key] = { value, day }
+        else newest.previous ??= value
       }
     })
   return latest

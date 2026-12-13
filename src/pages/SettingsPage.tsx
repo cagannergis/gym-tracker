@@ -22,6 +22,7 @@ import {
   type Backup,
   type BackupSummary,
 } from '../db/backup'
+import { db } from '../db/db'
 import { getActiveSession } from '../db/sessions'
 import { formatDaysAgo, formatNumber } from '../lib/format'
 import { fadeUp, pressScale, spring } from '../lib/motion'
@@ -87,6 +88,11 @@ type Picked =
 export function SettingsPage() {
   const goBack = useGoBack('/profile')
   const hasActiveWorkout = useLiveQuery(async () => !!(await getActiveSession()))
+  // What a backup without measurements and goals would erase.
+  const onPhone = useLiveQuery(async () => {
+    const [measurements, goals] = await Promise.all([db.measurements.count(), db.goals.count()])
+    return { measurements, goals }
+  })
   const [mode, setMode] = useState<Mode>('backup')
   const [lastBackupAt, setLastBackupAt] = useState(readLastBackup)
   const [exporting, setExporting] = useState(false)
@@ -235,6 +241,12 @@ export function SettingsPage() {
                         <p className="font-semibold">Backup from {formatDate(picked.summary.exportedAt)}</p>
                         <p className="text-sm text-muted">{contents(picked.summary)}</p>
                       </div>
+                      {picked.summary.predatesMeasurements && onPhone && onPhone.measurements + onPhone.goals > 0 && (
+                        <Notice tone="danger">
+                          This backup is from before the app had measurements and goals. Restoring it erases the ones on
+                          this phone: {plural(onPhone.measurements, 'measurement')} and {plural(onPhone.goals, 'goal')}.
+                        </Notice>
+                      )}
                       <ConfirmDeleteButton
                         label="Replace all data"
                         className="w-full"
@@ -489,8 +501,15 @@ const formatTime = (at: number) => new Date(at).toLocaleTimeString('en-GB', { ho
 const formatDate = (at: number) =>
   `${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(at)}`
 
-const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? '' : 's'}`
+/** The space doesn't break, so a number never ends up on a different line than its word. */
+const plural = (n: number, word: string) => `${formatNumber(n)}\u00a0${word}${n === 1 ? '' : 's'}`
 
-/** e.g. "4 templates · 23 workouts · 108 exercises" */
+/** e.g. "4 templates · 23 workouts · 108 exercises · 12 measurements · 1 goal" */
 const contents = (s: BackupSummary) =>
-  `${plural(s.workouts, 'template')} · ${plural(s.sessions, 'workout')} · ${plural(s.exercises, 'exercise')}`
+  [
+    plural(s.workouts, 'template'),
+    plural(s.sessions, 'workout'),
+    plural(s.exercises, 'exercise'),
+    plural(s.measurements, 'measurement'),
+    plural(s.goals, 'goal'),
+  ].join(' · ')
