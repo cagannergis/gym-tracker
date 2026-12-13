@@ -20,6 +20,13 @@ export function isNewExercise(state: unknown): boolean {
   return typeof state === 'object' && state !== null && 'newExercise' in state
 }
 
+/** Router state for /profile: open the "new measurement" sheet as the page appears. */
+export const NEW_MEASUREMENT = { newMeasurement: true } as const
+
+export function isNewMeasurement(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'newMeasurement' in state
+}
+
 /**
  * The tabs, left to right. The order also drives page-transition direction: moving to a
  * tab further right slides content in from the right.
@@ -38,7 +45,12 @@ export const TABS: Tab[] = [
     add: { label: 'New exercise', to: '/exercises', state: NEW_EXERCISE },
   },
   { path: '/goals', label: 'Goals', Icon: TargetDart, add: { label: 'New goal (coming soon)' } },
-  { path: '/profile', label: 'Profile', Icon: Person, add: { label: 'New measurement (coming soon)' } },
+  {
+    path: '/profile',
+    label: 'Profile',
+    Icon: Person,
+    add: { label: 'New measurement', to: '/profile', state: NEW_MEASUREMENT },
+  },
 ]
 
 /** Index of the tab that owns `pathname` (also matches nested paths like /workouts/3). -1 if none. */
