@@ -112,12 +112,13 @@ src/
     exerciseList.ts      egzersiz arama/filtre/gruplama + useWarmUp() (Egzersizler sayfası ve seçici panel ortak kullanır)
     useGoBack.ts         alt sayfaların geri butonu: geçmişte bir adım geri; sayfa doğrudan URL ile açıldıysa (history.state.idx = 0) üst sayfaya geçer
     useAddRequest.ts     yuvarlak + butonunun router state'iyle istediği paneli açar (Exercises, Profile), state'i temizler
+    useTabDrag.ts        alt menü vurgusunun konumu (motion value, sekme cinsinden) ve beklemeden sürükleme: titreşim, en yakın sekmeye oturma, iptal
     useLongPress.ts      basılı tutma algılama (kaydırınca iptal, sonraki tıklamayı yutar, tetiklenince sayfa kaymasını durdurur, sürükleme için ilk olayı verir)
   components/
     AppLayout.tsx        tam ekran sayfa alanı + üstünde sabit başlık katmanı, yüzen WorkoutBanner ve BottomNav
     AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
     WorkoutBanner.tsx    antrenman sürerken sekme sayfalarında alt menünün üstünde "devam ediyor" kartı (süre / mavi mola); uygulama geneli Wake Lock ve başka sayfada mola bitişi (titreşim + "Rest over"); --banner-space
-    BottomNav.tsx        yüzen kapsül alt menü (sadece ikon), layoutId göstergesi, sağında sabit yuvarlak + butonu; klavye açıkken ve sekme olmayan sayfalarda gizlenir
+    BottomNav.tsx        yüzen kapsül alt menü (sadece ikon), sürüklenebilen tek yeşil vurgu (useTabDrag), sağında sabit yuvarlak + butonu; klavye açıkken ve sekme olmayan sayfalarda gizlenir
     DumbbellIcon.tsx     Workouts sekmesinin halter ikonu (Gravity setinde yok; aynı 16x16 ızgara ve 1.5 çizgi)
     Page.tsx             sayfa iskeleti: PageHeader + sırayla (stagger) beliren içerik; `back` verilirse (History, Settings) alt sayfa boşluğunu kendisi ekler
     PageHeader.tsx       üstte yüzen satır (AppLayout'taki sabit katmana portal, sayfada sadece aynı yükseklikte boşluk): isteğe bağlı yuvarlak geri butonu, başlık kapsülü, sağda `action` alanı (sekme sayfaları, şablon düzenleyici, geçmiş detayı ortak); RoundCapsuleButton (aynı satırın yuvarlak ikon butonu)
@@ -243,7 +244,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 `MotionConfig reducedMotion="user"` her yerde ayarlı. `prefers-reduced-motion`'a uymaya devam et.
 
 **Yerleşik kalıplar (bunları yeniden kullan):**
-- **Kayan seçim göstergesi:** `layoutId`'li tek bir paylaşılan eleman (BottomNav, ChipPicker). Her bileşen örneğine ayrı `layoutId` için `useId()` kullan.
+- **Kayan seçim göstergesi:** `layoutId`'li tek bir paylaşılan eleman (ChipPicker). Her bileşen örneğine ayrı `layoutId` için `useId()` kullan. Gösterge parmakla da sürüklenecekse `layoutId` yerine konumu motion value olan kalıcı tek eleman kullan (BottomNav + `useTabDrag`): sürükleme render yaptırmaz ve bırakınca layout animasyonu devralıp zıplatmaz.
 - **Sayfa geçişleri:** `AnimatedOutlet` sayfaları sekme sırasına göre yatay kaydırır (sağdan/soldan +48px) ve soluklaştırır. Bir alt sayfaya girip çıkarken, sekmeler arası olsa bile, her zaman derinlik geçişi kullanılır. Her sayfa `absolute inset-0` ve kendi kaydırma alanına sahip. `FrozenOutlet`, çıkan sayfanın içeriğini korur.
 - **Liste öğelerinin giriş/çıkışı:** `AnimatePresence` + variants. "Bu değişiklik animasyonlu mu olmalı?" bilgisini **`custom`** ile ilet. Bu bilgi zaten çıkmakta olan öğelere de ulaşır.
 - **Sayı/değer değişimleri:** Elemanı değere göre key'le ve kaydır (`RestTimePicker`).
@@ -259,6 +260,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
 - **Alt menüde dört sekme, sadece ikon:** Workouts, Exercises, Goals, Profile. Görünür yazı yok, erişilebilir adlar (`aria-label`) var. History, Workouts'un (sağ üstte sadece ikonlu yuvarlak buton); Settings, Profile'ın (sağ üstte dişli) alt sayfası. Bu iki sayfada alt menü ve "devam ediyor" kartı görünmez.
+- **Yeşil vurgu sürüklenebilir:** Aktif sekmeye dokunur dokunmaz vurgu titreşimle her yönde eşit büyür (kapsülün dışına taşar, yukarı kaymaz) ve parmağı yatayda hemen izler. Basılı tutma süresi yok (iOS gibi, kullanıcı kararı). Altındaki ikon yeşile döner, her sekme geçişinde kısa titreşim olur. Sürüklerken sayfa değişmez; bırakınca vurgu en yakın sekmeye oturur, sayfa ondan sonra açılır. Sürükleme sadece aktif sekmeden başlar. Azaltılmış harekette büyüme yoktur.
 - **Yuvarlak + butonu sabit:** Her sekmede aynı yer ve boyutta, yeşil üstüne siyah +. Yaptığı iş sekmeye göre değişir (Workouts: yeni şablon, Exercises: yeni egzersiz paneli, Profile: yeni ölçüm paneli). Açılır menü yok. Henüz işi olmayan sekmede (Goals) soluk ve pasif durur, kaybolmaz.
 - **Sayfa başlıkları sabit, yüzen kapsüller:** Opak zemin (blur yok), tam yuvarlak, ince beyaz çerçeve (`border-white/10`), 52px yüksek. Sayfa kayarken yerinden oynamaz, içerik altından geçer ve kapsülün üstünde siyaha solar (antrenman ekranıyla aynı). Kapsülün yanına dokunmak alttaki içeriğe ulaşır. **Sekme değişirken kapsül kaymaz:** yerinde kalır, sadece yazısı değişir (kullanıcı telefonda sayfayla birlikte kaymasını beğenmedi). Bu yüzden `PageHeader` satırı sayfanın içine değil, `AppLayout`'taki sabit katmana çizer (portal). Büyük başlıklarda dikey "zıplama" yok. Alt sayfalarda geri butonu başlığın solunda yuvarlak bir kapsül; uzun antrenman adları "…" ile kesilir.
 - **Egzersizler'de kas grubu başlıkları:** Küçük kapsüller; kaydırırken başlık kapsülünün 8px altına yapışırlar (`BELOW_HEADER`), liste yanlarından görünür.
@@ -379,6 +381,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Yüzen başlık kapsülleri (sekme sayfaları, şablon düzenleyici, geçmiş detayı)
 - Yeni alt menü (dört ikonlu sekme + sabit + butonu); History ve Settings alt sayfa oldu, Goals sayfası "Coming soon"
 - Vücut ölçüleri (5a): + ile ölçüm girme, Profile sayfası, yedek önizlemesinde ölçüm ve hedef sayıları
+- Alt menüdeki yeşil vurguyu sürükleyerek sekme değiştirme
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
