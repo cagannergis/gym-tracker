@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router'
 import { CardMenu } from '../components/CardMenu'
 import { EmptyState } from '../components/EmptyState'
 import { Page } from '../components/Page'
-import { TextCapsuleButton } from '../components/PageHeader'
+import { RoundCapsuleButton } from '../components/PageHeader'
 import { db } from '../db/db'
 import { startSession } from '../db/sessions'
 import type { Exercise, Workout } from '../db/types'
@@ -82,11 +82,9 @@ export function WorkoutsPage() {
     <Page
       title="Workouts"
       action={
-        <TextCapsuleButton
-          label="History"
-          Icon={ClockArrowRotateLeft}
-          onPress={() => navigate('/workouts/history')}
-        />
+        <RoundCapsuleButton label="History" onPress={() => navigate('/workouts/history')}>
+          <ClockArrowRotateLeft aria-hidden className="size-6" />
+        </RoundCapsuleButton>
       }
     >
       {!loading && workouts.length === 0 && (

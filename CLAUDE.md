@@ -114,7 +114,7 @@ src/
     BottomNav.tsx        yüzen kapsül alt menü (sadece ikon), layoutId göstergesi, sağında sabit yuvarlak + butonu; klavye açıkken ve sekme olmayan sayfalarda gizlenir
     DumbbellIcon.tsx     Workouts sekmesinin halter ikonu (Gravity setinde yok; aynı 16x16 ızgara ve 1.5 çizgi)
     Page.tsx             sayfa iskeleti: PageHeader + sırayla (stagger) beliren içerik; `back` verilirse (History, Settings) alt sayfa boşluğunu kendisi ekler
-    PageHeader.tsx       üstte yüzen satır (AppLayout'taki sabit katmana portal, sayfada sadece aynı yükseklikte boşluk): isteğe bağlı yuvarlak geri butonu, başlık kapsülü, sağda `action` alanı (sekme sayfaları, şablon düzenleyici, geçmiş detayı ortak); RoundCapsuleButton (aynı satırın yuvarlak ikon butonu), TextCapsuleButton (ikon + metin, ör. History)
+    PageHeader.tsx       üstte yüzen satır (AppLayout'taki sabit katmana portal, sayfada sadece aynı yükseklikte boşluk): isteğe bağlı yuvarlak geri butonu, başlık kapsülü, sağda `action` alanı (sekme sayfaları, şablon düzenleyici, geçmiş detayı ortak); RoundCapsuleButton (aynı satırın yuvarlak ikon butonu)
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
@@ -133,7 +133,7 @@ src/
     SetNumber.tsx        SET sütunu: dokununca ısınma (turuncu-sarı "W") ↔ normal set, numaralar kayarak güncellenir
     ConfirmDeleteButton.tsx iki dokunuşlu silme butonu (iconWhenArmed: sabit genişlik, çöp ikonu)
   pages/
-    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), sağ üstte History kapsülü, ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
+    WorkoutsPage.tsx     şablon listesi (kas grubu badge'leri), sağ üstte yuvarlak History butonu, ▶ ile antrenman başlatma, basılı tutunca silme menüsü, basılı tutup hareket edince sürükleyerek sıralama
     LiveWorkoutPage.tsx  /workouts/live: devam eden antrenman, yüzen üst kapsül (süre + Finish), mola (+ klavye açıkken başlıkta mini sayaç), set/egzersiz ekleme, basılı tutup sıralama, üst kapsüle sürükleyerek silme + Undo, eksik set uyarısı, en altta Cancel
     WorkoutSummaryPage.tsx /workouts/summary/:sessionId: Finish sonrası özet (kutlama, süre/set/hacim, egzersiz başına en iyi set, Done); geçmişte antrenman ekranının yerini alır
     WorkoutEditorPage.tsx şablon düzenleyici: taslak + Save (sayfada kalır), "Discard changes?" (useBlocker), mola hapı + paneli, basılı tutup sürükleyerek sıralama
@@ -243,7 +243,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
-- **Alt menüde dört sekme, sadece ikon:** Workouts, Exercises, Goals, Profile. Görünür yazı yok, erişilebilir adlar (`aria-label`) var. History, Workouts'un (sağ üstte kapsül); Settings, Profile'ın (sağ üstte dişli) alt sayfası. Bu iki sayfada alt menü ve "devam ediyor" kartı görünmez.
+- **Alt menüde dört sekme, sadece ikon:** Workouts, Exercises, Goals, Profile. Görünür yazı yok, erişilebilir adlar (`aria-label`) var. History, Workouts'un (sağ üstte sadece ikonlu yuvarlak buton); Settings, Profile'ın (sağ üstte dişli) alt sayfası. Bu iki sayfada alt menü ve "devam ediyor" kartı görünmez.
 - **Yuvarlak + butonu sabit:** Her sekmede aynı yer ve boyutta, yeşil üstüne siyah +. Yaptığı iş sekmeye göre değişir (Workouts: yeni şablon, Exercises: yeni egzersiz paneli). Açılır menü yok. Henüz işi olmayan sekmede (Goals, Profile) soluk ve pasif durur, kaybolmaz.
 - **Sayfa başlıkları sabit, yüzen kapsüller:** Opak zemin (blur yok), tam yuvarlak, ince beyaz çerçeve (`border-white/10`), 52px yüksek. Sayfa kayarken yerinden oynamaz, içerik altından geçer ve kapsülün üstünde siyaha solar (antrenman ekranıyla aynı). Kapsülün yanına dokunmak alttaki içeriğe ulaşır. **Sekme değişirken kapsül kaymaz:** yerinde kalır, sadece yazısı değişir (kullanıcı telefonda sayfayla birlikte kaymasını beğenmedi). Bu yüzden `PageHeader` satırı sayfanın içine değil, `AppLayout`'taki sabit katmana çizer (portal). Büyük başlıklarda dikey "zıplama" yok. Alt sayfalarda geri butonu başlığın solunda yuvarlak bir kapsül; uzun antrenman adları "…" ile kesilir.
 - **Egzersizler'de kas grubu başlıkları:** Küçük kapsüller; kaydırırken başlık kapsülünün 8px altına yapışırlar (`BELOW_HEADER`), liste yanlarından görünür.
