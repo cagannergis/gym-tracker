@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, LayoutList, Plus } from '@gravity-ui/icons'
+import { Check, ChevronDown, LayoutList, Plus } from '@gravity-ui/icons'
 import { AlertDialog, Button, FieldError, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
@@ -7,6 +7,7 @@ import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction }
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { EmptyState } from '../components/EmptyState'
 import { ExercisePickerSheet } from '../components/ExercisePickerSheet'
+import { PageHeader } from '../components/PageHeader'
 import { RestPill, RestSheet } from '../components/RestSheet'
 import { SetList, type DraftSet } from '../components/SetList'
 import { db } from '../db/db'
@@ -207,13 +208,7 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
 
   return (
     <motion.div variants={stagger(0.06, 0.05)} initial="hidden" animate="show" className="flex min-h-full flex-col gap-5">
-      <header className="flex flex-col items-start gap-2">
-        <Button variant="ghost" size="sm" onPress={goBack} className="-ml-3">
-          <ChevronLeft />
-          Workouts
-        </Button>
-        <h1 className="text-3xl font-bold tracking-tight">{saved ? 'Edit workout' : 'New workout'}</h1>
-      </header>
+      <PageHeader title={saved ? 'Edit workout' : 'New workout'} back={{ label: 'Workouts', onPress: goBack }} />
 
       <motion.div variants={fadeUp}>
         <TextField
