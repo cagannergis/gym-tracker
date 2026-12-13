@@ -1,10 +1,11 @@
 import { Check, ChevronDown, LayoutList, Plus } from '@gravity-ui/icons'
-import { AlertDialog, Button, FieldError, Input, Label, TextField } from '@heroui/react'
+import { Button, FieldError, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, Reorder, useDragControls, type Variants } from 'motion/react'
-import { useCallback, useMemo, useRef, useState, type HTMLAttributes, type Ref } from 'react'
-import { useBlocker, useLocation, useNavigate, useParams, type BlockerFunction } from 'react-router'
+import { useCallback, useMemo, useState, type HTMLAttributes, type Ref } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
+import { DiscardChangesDialog } from '../components/DiscardChangesDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ExercisePickerSheet } from '../components/ExercisePickerSheet'
 import { PageHeader } from '../components/PageHeader'
@@ -14,8 +15,9 @@ import { db } from '../db/db'
 import type { Exercise, TemplateSet, Workout, WorkoutExercise } from '../db/types'
 import { blankSet, DEFAULT_SETS, findDuplicateWorkoutName, saveWorkout } from '../db/workouts'
 import { fadeUp, spring, stagger } from '../lib/motion'
+import { useDiscardGuard } from '../lib/useDiscardGuard'
 import { useLongPress } from '../lib/useLongPress'
-import { isKeepView, KEEP_VIEW } from '../navigation'
+import { KEEP_VIEW } from '../navigation'
 
 /** An exercise row in the editor draft: like WorkoutExercise, but each set has a React key. */
 type DraftExercise = Omit<WorkoutExercise, 'sets'> & { sets: DraftSet[] }
@@ -122,22 +124,8 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
 
   // ---- Leaving the page ---------------------------------------------------------------
   // The path this editor lives on (/workouts/new becomes /workouts/5 after the first save).
-  // While the page animates out, the URL is already the next one, so the blocker must
-  // only guard navigations *away from this path*.
   const [ownPath, setOwnPath] = useState(location.pathname)
-  // Set right before we navigate away on purpose (after Discard).
-  const leaving = useRef(false)
-
-  const shouldBlock = useCallback<BlockerFunction>(
-    ({ currentLocation, nextLocation }) =>
-      !leaving.current &&
-      dirty &&
-      !isKeepView(nextLocation.state) &&
-      currentLocation.pathname === ownPath &&
-      nextLocation.pathname !== ownPath,
-    [dirty, ownPath],
-  )
-  const blocker = useBlocker(shouldBlock)
+  const guard = useDiscardGuard(dirty, ownPath)
 
   // Opened directly (e.g. after a reload) = this is the first history entry. Captured on
   // mount: the URL update after a first save gets a new location key.
@@ -323,14 +311,7 @@ function WorkoutEditor({ workout, exercisesById }: { workout?: Workout; exercise
         )}
       </AnimatePresence>
 
-      <DiscardChangesDialog
-        isOpen={blocker.state === 'blocked'}
-        onKeepEditing={() => blocker.reset?.()}
-        onDiscard={() => {
-          leaving.current = true
-          blocker.proceed?.()
-        }}
-      />
+      <DiscardChangesDialog what="workout" guard={guard} />
     </motion.div>
   )
 }
@@ -460,45 +441,6 @@ function ExerciseSlot({
         )}
       </AnimatePresence>
     </div>
-  )
-}
-
-/**
- * Asked when leaving the editor with unsaved changes (Back button or Android back).
- * A centered alert dialog (not a bottom sheet): it's a yes/no question that interrupts
- * navigation, so it sits in the middle of the screen and can't be dragged away.
- */
-function DiscardChangesDialog({
-  isOpen,
-  onKeepEditing,
-  onDiscard,
-}: {
-  isOpen: boolean
-  onKeepEditing: () => void
-  onDiscard: () => void
-}) {
-  return (
-    // Opaque (not "blur") backdrop: blurring the whole page is expensive on phones.
-    <AlertDialog.Backdrop variant="opaque" isOpen={isOpen} onOpenChange={(open) => !open && onKeepEditing()}>
-      <AlertDialog.Container placement="center">
-        <AlertDialog.Dialog>
-          <AlertDialog.Header>
-            <AlertDialog.Heading>Discard changes?</AlertDialog.Heading>
-          </AlertDialog.Header>
-          <AlertDialog.Body>
-            <p>Your edits to this workout haven't been saved.</p>
-          </AlertDialog.Body>
-          <AlertDialog.Footer>
-            <Button variant="secondary" onPress={onKeepEditing}>
-              Keep editing
-            </Button>
-            <Button variant="danger" onPress={onDiscard}>
-              Discard
-            </Button>
-          </AlertDialog.Footer>
-        </AlertDialog.Dialog>
-      </AlertDialog.Container>
-    </AlertDialog.Backdrop>
   )
 }
 

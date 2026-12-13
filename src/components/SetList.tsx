@@ -230,14 +230,15 @@ export function NumberCell({
   label: string
   value: number | null
   onChange: (value: number | null) => void
-  decimals?: boolean
+  /** Allows decimals: true = two (weights like 61.25), 1 = one (body measurements). */
+  decimals?: boolean | 1
   max: number
   placeholder?: string
   /** Width of the field (an <input> needs a fixed width inside a grid, see below). */
   className?: string
 }) {
   const [text, setText] = useState(value == null ? '' : String(value))
-  const pattern = decimals ? /^\d{0,4}([.,]\d{0,2})?$/ : /^\d{0,3}$/
+  const pattern = decimals === 1 ? /^\d{0,3}([.,]\d?)?$/ : decimals ? /^\d{0,4}([.,]\d{0,2})?$/ : /^\d{0,3}$/
 
   function handleChange(next: string) {
     if (!pattern.test(next)) return

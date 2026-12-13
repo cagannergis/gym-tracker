@@ -1,6 +1,7 @@
 import { Navigate, Route } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { ExercisesPage } from './pages/ExercisesPage'
+import { GoalEditorPage } from './pages/GoalEditorPage'
 import { GoalsPage } from './pages/GoalsPage'
 import { HistoryDetailPage } from './pages/HistoryDetailPage'
 import { HistoryPage } from './pages/HistoryPage'
@@ -33,6 +34,8 @@ export const appRoutes = (
     <Route path="workouts/:workoutId" element={<WorkoutEditorPage />} />
     <Route path="exercises" element={<ExercisesPage />} />
     <Route path="goals" element={<GoalsPage />} />
+    {/* "new" = create a goal; a number = edit that goal. */}
+    <Route path="goals/:goalId" element={<GoalEditorPage />} />
     <Route path="profile" element={<ProfilePage />} />
     {/* One measurement, e.g. /profile/measurements/waist (names: see MEASUREMENT_INFO). */}
     <Route path="profile/measurements/:measurement" element={<MeasurementPage />} />

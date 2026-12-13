@@ -13,16 +13,20 @@ interface Props {
   isOpen: boolean
   onOpenChange: (isOpen: boolean) => void
   /** Exercises already in the template: shown as "Added" and not selectable. */
-  addedIds: ReadonlySet<number>
+  addedIds?: ReadonlySet<number>
+  /** true = pick one lift for a goal: a tap chooses it and closes the sheet; time exercises aren't listed. */
+  single?: boolean
   /** Called with the selected exercises, in the order they were tapped. */
   onAdd: (exercises: Exercise[]) => void
 }
 
+const NONE: ReadonlySet<number> = new Set()
+
 /**
- * Bottom sheet for picking exercises from the library into a workout template.
- * Search + muscle filter like the Exercises page; tap rows to select several at once.
+ * Bottom sheet for picking exercises from the library: several for a workout template, or
+ * one for a goal (`single`). Search + muscle filter like the Exercises page.
  */
-export function ExercisePickerSheet({ isOpen, onOpenChange, addedIds, onAdd }: Props) {
+export function ExercisePickerSheet({ isOpen, onOpenChange, addedIds = NONE, single = false, onAdd }: Props) {
   return (
     // Opaque (not "blur") backdrop: blurring the whole page behind the sheet is expensive on phones.
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -32,6 +36,7 @@ export function ExercisePickerSheet({ isOpen, onOpenChange, addedIds, onAdd }: P
           {/* Mounted only while open, so the selection starts empty every time. */}
           <Picker
             addedIds={addedIds}
+            single={single}
             onDone={(picked) => {
               if (picked.length > 0) onAdd(picked)
               onOpenChange(false)
@@ -43,8 +48,23 @@ export function ExercisePickerSheet({ isOpen, onOpenChange, addedIds, onAdd }: P
   )
 }
 
-function Picker({ addedIds, onDone }: { addedIds: ReadonlySet<number>; onDone: (picked: Exercise[]) => void }) {
-  const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray())
+function Picker({
+  addedIds,
+  single,
+  onDone,
+}: {
+  addedIds: ReadonlySet<number>
+  single: boolean
+  onDone: (picked: Exercise[]) => void
+}) {
+  const exercises = useLiveQuery(
+    () =>
+      db.exercises
+        .orderBy('name')
+        .filter((e) => !single || e.tracking !== 'time')
+        .toArray(),
+    [single],
+  )
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<MuscleFilter>('All')
   const [selected, setSelected] = useState<Exercise[]>([])
@@ -64,13 +84,15 @@ function Picker({ addedIds, onDone }: { addedIds: ReadonlySet<number>; onDone: (
     setSelected((prev) => (prev.some((e) => e.id === exercise.id) ? prev.filter((e) => e.id !== exercise.id) : [...prev, exercise]))
   }, [])
 
+  const pick = (exercise: Exercise) => onDone([exercise])
+
   const count = selected.length
 
   return (
     <>
       <Drawer.Handle />
       <Drawer.Header>
-        <Drawer.Heading>Add exercises</Drawer.Heading>
+        <Drawer.Heading>{single ? 'Choose an exercise' : 'Add exercises'}</Drawer.Heading>
       </Drawer.Header>
 
       <div className="mt-4 flex flex-col gap-3">
@@ -93,7 +115,7 @@ function Picker({ addedIds, onDone }: { addedIds: ReadonlySet<number>; onDone: (
               <ul>
                 {items.map((e) => (
                   <li key={e.id}>
-                    <PickerRow exercise={e} added={addedIds.has(e.id!)} selected={selectedIds.has(e.id)} onToggle={toggle} />
+                    <PickerRow exercise={e} added={addedIds.has(e.id!)} selected={single ? undefined : selectedIds.has(e.id)} onToggle={single ? pick : toggle} />
                   </li>
                 ))}
               </ul>
@@ -107,23 +129,25 @@ function Picker({ addedIds, onDone }: { addedIds: ReadonlySet<number>; onDone: (
         <Button slot="close" variant="secondary">
           Cancel
         </Button>
-        <Button onPress={() => onDone(selected)} isDisabled={count === 0}>
-          Add
-          {/* The count rolls when it changes, like the rest-time digits. */}
-          <span className="relative inline-flex overflow-hidden tabular-nums">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={count}
-                initial={{ y: 12, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: -12, opacity: 0 }}
-                transition={spring.snappy}
-              >
-                {count > 0 ? count : ''}
-              </motion.span>
-            </AnimatePresence>
-          </span>
-        </Button>
+        {!single && (
+          <Button onPress={() => onDone(selected)} isDisabled={count === 0}>
+            Add
+            {/* The count rolls when it changes, like the rest-time digits. */}
+            <span className="relative inline-flex overflow-hidden tabular-nums">
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.span
+                  key={count}
+                  initial={{ y: 12, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -12, opacity: 0 }}
+                  transition={spring.snappy}
+                >
+                  {count > 0 ? count : ''}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          </Button>
+        )}
       </Drawer.Footer>
     </>
   )
@@ -140,7 +164,8 @@ const PickerRow = memo(function PickerRow({
 }: {
   exercise: Exercise
   added: boolean
-  selected: boolean
+  /** undefined = a tap picks the exercise right away, so there's no check circle. */
+  selected?: boolean
   onToggle: (exercise: Exercise) => void
 }) {
   return (
@@ -155,7 +180,7 @@ const PickerRow = memo(function PickerRow({
         <div className={`truncate font-medium ${added ? 'text-muted' : ''}`}>{exercise.name}</div>
         <div className="mt-0.5 text-sm text-muted">{added ? 'Already in this workout' : exercise.equipment}</div>
       </div>
-      {!added && (
+      {!added && selected !== undefined && (
         // Green filled circle with a black check when selected (9.2:1); grey ring otherwise.
         <span
           aria-hidden

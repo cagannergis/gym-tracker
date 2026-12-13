@@ -44,7 +44,7 @@ export const TABS: Tab[] = [
     Icon: Books,
     add: { label: 'New exercise', to: '/exercises', state: NEW_EXERCISE },
   },
-  { path: '/goals', label: 'Goals', Icon: TargetDart, add: { label: 'New goal (coming soon)' } },
+  { path: '/goals', label: 'Goals', Icon: TargetDart, add: { label: 'New goal', to: '/goals/new' } },
   {
     path: '/profile',
     label: 'Profile',

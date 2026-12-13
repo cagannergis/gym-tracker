@@ -48,6 +48,23 @@ export async function updateGoal(id: number, changes: Partial<GoalDraft> & { clo
   void sync()
 }
 
+/**
+ * Writes down that targets were reached, so they stay ticked whatever happens later. A target
+ * that is already ticked keeps its first date.
+ */
+export async function markReached(id: number, reached: { targetId: number; at: number }[]): Promise<void> {
+  await db.transaction('rw', db.goals, async () => {
+    const goal = await db.goals.get(id)
+    if (!goal) return
+    const at = new Map(reached.map((r) => [r.targetId, r.at]))
+    const targets = goal.targets.map((t) =>
+      t.reachedAt === undefined && at.has(t.id) ? { ...t, reachedAt: at.get(t.id) } : t,
+    )
+    await db.goals.put({ ...goal, targets, updatedAt: Date.now() })
+  })
+  void sync()
+}
+
 export async function deleteGoal(id: number): Promise<void> {
   await db.goals.delete(id)
 }
