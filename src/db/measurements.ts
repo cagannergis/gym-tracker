@@ -39,6 +39,33 @@ export async function updateMeasurements(id: number, values: MeasurementValues):
   void sync()
 }
 
+/**
+ * Edits only some of an entry's values: `keys` are replaced by what `values` has for them
+ * (a key missing there is removed) and everything else measured that day stays. If nothing
+ * is left, the whole entry is deleted. Reading and writing are one transaction, so a value
+ * saved in the meantime can't get lost.
+ */
+export async function replaceMeasurements(
+  id: number,
+  keys: readonly MeasurementKey[],
+  values: MeasurementValues,
+): Promise<void> {
+  await db.transaction('rw', db.measurements, async () => {
+    const existing = await db.measurements.get(id)
+    if (!existing) throw new Error('This entry no longer exists.')
+    const changed = { ...existing.values }
+    for (const key of keys) changed[key] = values[key]
+    const entry = { ...existing, values: withoutMissing(changed), updatedAt: Date.now() }
+    if (Object.keys(entry.values).length === 0) {
+      await db.measurements.delete(id)
+      return
+    }
+    assertValid(entry, entry.values)
+    await db.measurements.put(entry)
+  })
+  void sync()
+}
+
 export async function deleteMeasurements(id: number): Promise<void> {
   await db.measurements.delete(id)
 }
