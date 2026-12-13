@@ -1,8 +1,9 @@
 import { ChevronLeft } from '@gravity-ui/icons'
-import { motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { motion, useIsPresent } from 'motion/react'
+import { useContext, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { pressScale } from '../lib/motion'
-import { HEADER_TOP } from '../lib/pageHeader'
+import { HEADER_TOP, HeaderLayerContext } from '../lib/pageHeader'
 
 /**
  * Same look as the tab bar's capsule, with two differences: opaque (a blur under scrolling
@@ -21,18 +22,37 @@ interface PageHeaderProps {
 
 /**
  * The page title as a capsule floating at the top, with an optional back button and action
- * in the same row. The page scrolls underneath it. Use it as a direct child of the page's
- * outermost element, so it stays in place for the whole length of the page.
+ * in the same row. The page scrolls underneath it.
  *
- * It intentionally has no animation of its own (design decision): it simply moves with the
- * page transition.
+ * The row is drawn (portal) into a fixed layer above the pages, not into the page itself:
+ * when switching tabs the pages slide, but the capsule stays in place and only its text
+ * changes (design decision). In the page it only leaves a gap of the same height.
  */
-export function PageHeader({ title, back, action }: PageHeaderProps) {
+export function PageHeader(props: PageHeaderProps) {
+  const layer = useContext(HeaderLayerContext)
+  // false while this page is animating out: the next page's title has already taken over.
+  const isPresent = useIsPresent()
+
+  return (
+    <>
+      <div aria-hidden style={{ marginTop: HEADER_TOP }} className="h-13 shrink-0" />
+      {layer && isPresent && createPortal(<HeaderRow {...props} />, layer)}
+    </>
+  )
+}
+
+function HeaderRow({ title, back, action }: PageHeaderProps) {
   return (
     // The row ignores taps (pointer-events-none), so what's visible beside the capsules
     // stays tappable; only the buttons and the title capsule itself receive them.
-    // Margin = sticky offset: the row starts where it sticks, so it never moves while scrolling.
-    <header style={{ top: HEADER_TOP, marginTop: HEADER_TOP }} className="pointer-events-none sticky z-20 flex items-center gap-2">
+    // Pages below a tab load their data first, so their row arrives a moment later: it
+    // fades in. Tab titles swap instantly.
+    <motion.header
+      initial={back ? { opacity: 0 } : false}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.15 }}
+      className="pointer-events-none relative flex items-center gap-2"
+    >
       {/* Above the capsules, scrolled content fades into black instead of showing under the
           status bar (same as on the workout screen). */}
       <div
@@ -49,7 +69,7 @@ export function PageHeader({ title, back, action }: PageHeaderProps) {
         <h1 className="truncate text-3xl font-bold tracking-tight">{title}</h1>
       </div>
       {action && <div className="pointer-events-auto relative ml-auto flex shrink-0 items-center gap-2">{action}</div>}
-    </header>
+    </motion.header>
   )
 }
 
