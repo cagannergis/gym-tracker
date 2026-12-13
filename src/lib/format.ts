@@ -1,5 +1,5 @@
 import type { Day } from '../db/types'
-import { startOfDay } from './day'
+import { dayOf, startOfDay } from './day'
 
 /** Formats a duration in seconds as m:ss, e.g. 90 → "1:30", 45 → "0:45". */
 export function formatDuration(totalSec: number): string {
@@ -66,9 +66,9 @@ export function formatChange(diff: number): string {
 /** A day in words: "Today", "Yesterday", "Sun, Dec 6", or with the year if it isn't this year. */
 export function formatDay(day: Day): string {
   const at = startOfDay(day)
-  const ago = formatDaysAgo(at)
-  if (ago === 'today') return 'Today'
-  if (ago === 'yesterday') return 'Yesterday'
+  // Not formatDaysAgo for today: it says "today" for every later day too (e.g. a deadline).
+  if (day === dayOf()) return 'Today'
+  if (formatDaysAgo(at) === 'yesterday') return 'Yesterday'
   const date = new Date(at)
   const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year })

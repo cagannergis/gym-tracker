@@ -62,6 +62,10 @@
     --rest-soft: color-mix(in oklab, var(--rest) 18%, transparent);
     --rest-soft-foreground: #93c5fd;
 
+    /* Deadline = the last 14 days of a goal. Text only: 8.3:1 on cards. Redder than the amber of
+       warm-up sets (--warning-soft-foreground), so the two don't look alike. */
+    --deadline: #fb923c;
+
     /* Form fields get a visible 1px border so inputs are findable at a glance:
        #737373 is 4.4:1 against the page and 3.7:1 against modals (≥3:1 for UI). */
     --field-background: #171717;
@@ -87,9 +91,10 @@
   }
 }
 
-/* "rest" is our own color (HeroUI doesn't have it), so we register it with Tailwind
+/* "rest" and "deadline" are our own colors (HeroUI doesn't have them), so we register them with Tailwind
    to get utilities like bg-rest, text-rest-foreground, bg-rest-soft, text-rest-soft-foreground. */
 @theme inline {
+  --color-deadline: var(--deadline);
   --color-rest: var(--rest);
   --color-rest-foreground: var(--rest-foreground);
   --color-rest-soft: var(--rest-soft);
