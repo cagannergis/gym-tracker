@@ -1,13 +1,14 @@
-import { Check, ChevronLeft, ClockArrowRotateLeft, Copy, CopyXmark } from '@gravity-ui/icons'
+import { Check, ClockArrowRotateLeft, Copy, CopyXmark } from '@gravity-ui/icons'
 import { Button } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState } from '../components/EmptyState'
+import { PageHeader, RoundCapsuleButton } from '../components/PageHeader'
 import { ExerciseSummaryRow, StatTiles } from '../components/WorkoutStats'
 import { db } from '../db/db'
-import { fadeUp, pressScale, spring, stagger } from '../lib/motion'
+import { fadeUp, spring, stagger } from '../lib/motion'
 import { copyText, workoutText } from '../lib/workoutText'
 
 /**
@@ -79,25 +80,11 @@ export function HistoryDetailPage() {
       animate="show"
       className="flex flex-col gap-5 pb-[calc(env(safe-area-inset-bottom)+2rem)]"
     >
-      <header className="flex flex-col items-start gap-2">
-        <Button variant="ghost" size="sm" onPress={goBack} className="-ml-3">
-          <ChevronLeft />
-          History
-        </Button>
-        <div className="flex w-full items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-3xl font-bold tracking-tight">{session.workoutName}</h1>
-            <p className="mt-1 text-muted">
-              {date} · {time}
-            </p>
-          </div>
-          <motion.button
-            type="button"
-            onClick={copy}
-            whileTap={{ scale: pressScale }}
-            aria-label="Copy workout as text"
-            className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface"
-          >
+      <PageHeader
+        title={session.workoutName}
+        back={{ label: 'History', onPress: goBack }}
+        action={
+          <RoundCapsuleButton label="Copy workout as text" onPress={copy}>
             <AnimatePresence initial={false} mode="popLayout">
               <motion.span
                 key={copyState}
@@ -125,9 +112,14 @@ export function HistoryDetailPage() {
             <span role="status" className="sr-only">
               {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? "Couldn't copy" : ''}
             </span>
-          </motion.button>
-        </div>
-      </header>
+          </RoundCapsuleButton>
+        }
+      />
+
+      {/* On the page (not in the capsule row), so it scrolls away with the content. */}
+      <p className="text-muted">
+        {date} · {time}
+      </p>
 
       <motion.div variants={fadeUp}>
         <StatTiles session={session} />

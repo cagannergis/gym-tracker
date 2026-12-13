@@ -100,6 +100,7 @@ src/
     sessionStats.ts      workingSets, isTimeSet, setVolume, totalDuration, bestSet (en ağır, eşitse çok tekrarlı; süre setinde en uzun), sessionTotals (süre/set/hacim) — ısınma setleri sayılmaz
     setNumbers.ts        setLabels (W, 1, 2…), matchPrevious (ısınma↔ısınma, normal↔normal), setName
     workoutText.ts       workoutText (biten antrenman → düz metin: başlık, tarih·saat·süre, özet, egzersiz başına setler; W ve RIR dahil), copyText (Clipboard API, http'de execCommand yedeği)
+    pageHeader.ts        HEADER_TOP (yüzen başlık satırının sabit yeri), BELOW_HEADER (onun hemen altına yapışan öğeler için)
     useNow.ts            her saniye güncellenen Date.now() (canlı sayaçlar için)
     useWakeLock.ts       enabled iken ekranı açık tutar (Screen Wake Lock; sadece HTTPS/localhost'ta çalışır)
     useKeyboardOpen.ts   ekran klavyesi açıkken true: odakla hemen açık sayılır, sonra sayfa yüksekliği karar verir (klavye geri tuşuyla kapanıp imleç alanda kalsa da false)
@@ -110,7 +111,8 @@ src/
     AnimatedOutlet.tsx   animasyonlu <Outlet/>: sekmeler arası yönlü kayma, alt sayfalara "derinlik" geçişi, FrozenOutlet, KEEP_VIEW
     WorkoutBanner.tsx    antrenman sürerken sekme sayfalarında alt menünün üstünde "devam ediyor" kartı (süre / mavi mola); uygulama geneli Wake Lock ve başka sayfada mola bitişi (titreşim + "Rest over"); --banner-space
     BottomNav.tsx        yüzen kapsül alt menü, layoutId göstergesi; klavye açıkken ve sekme olmayan sayfalarda gizlenir
-    Page.tsx             sayfa iskeleti: sabit başlık + sırayla (stagger) beliren içerik
+    Page.tsx             sekme sayfası iskeleti: PageHeader + sırayla (stagger) beliren içerik
+    PageHeader.tsx       üstte yüzen satır: isteğe bağlı yuvarlak geri butonu, başlık kapsülü, sağda `action` alanı (sekme sayfaları, şablon düzenleyici, geçmiş detayı ortak); RoundCapsuleButton (aynı satırın yuvarlak ikon butonu)
     EmptyState.tsx       ikon + başlık + açıklamalı boş durum
     ChipPicker.tsx       kayan göstergeli tek seçimli chip'ler; tone 'accent' | 'rest'; value null olabilir
     RestTimePicker.tsx   büyük mavi m:ss göstergesi, ±15 sn yuvarlak butonlar, hazır süre chip'leri (0–600 sn)
@@ -237,7 +239,8 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 
 **Kullanıcının tasarım kararları (geri alma):**
 - **Alt menü yüzüyor:** Kapsül şeklinde (`rounded-full`), yanlardan 20px, alttan 20px + `env(safe-area-inset-bottom)` boşluklu. Açılışta aşağıdan kayarak geliyor. **Klavye açıkken gizleniyor.**
-- **Sayfa başlıkları sabit:** Kendilerine ait bir animasyonları yok. Telefonda yatay kaymayla karşılaştırıldı, sabit seçildi. Büyük başlıklarda dikey "zıplama" yok.
+- **Sayfa başlıkları sabit, yüzen kapsüller:** Opak zemin (blur yok), tam yuvarlak, ince beyaz çerçeve (`border-white/10`), 52px yüksek. Sayfa kayarken yerinden oynamaz, içerik altından geçer ve kapsülün üstünde siyaha solar (antrenman ekranıyla aynı). Kapsülün yanına dokunmak alttaki içeriğe ulaşır. Kendilerine ait bir animasyonları yok, sadece sayfa geçişiyle birlikte hareket ederler. Telefonda yatay kaymayla karşılaştırıldı, sabit seçildi. Büyük başlıklarda dikey "zıplama" yok. Alt sayfalarda geri butonu başlığın solunda yuvarlak bir kapsül; uzun antrenman adları "…" ile kesilir.
+- **Egzersizler'de kas grubu başlıkları:** Küçük kapsüller; kaydırırken başlık kapsülünün 8px altına yapışırlar (`BELOW_HEADER`), liste yanlarından görünür.
 - **Listeler sade:** Ör. Egzersizler listesinde her satırda mola süresi yok. Mola süresi sadece düzenlendiği ya da aktif olarak geri saydığı yerde gösterilir.
 - **Antrenman kartları çerçeveli:** Workouts listesindeki kartlarda (ve basılı tutunca kalkan kopyasında) alt menüdekiyle aynı ince beyaz çerçeve var (`border border-white/10`). Egzersiz kartlarından daha "ağır" görünsünler diye.
 - **Chip'ler:** Mobilde kısa seçenek listeleri için açılır liste yerine chip kullanılıyor (kas grubu, ekipman).
@@ -350,6 +353,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Ayarlar: JSON yedekleme (dışa aktar / her şeyi değiştirerek geri yükle)
 - #27–#28 süre ile ölçülen egzersizler (Plank): şablonda, antrenmanda, özette, geçmişte ve metinde TIME
 - Workouts listesinde şablonları basılı tutup sürükleyerek sıralama
+- Yüzen başlık kapsülleri (sekme sayfaları, şablon düzenleyici, geçmiş detayı)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 

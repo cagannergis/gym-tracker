@@ -11,6 +11,7 @@ import { db } from '../db/db'
 import { type Exercise } from '../db/types'
 import { FIRST_PAINT_ROWS, groupExercises, MUSCLE_FILTERS, useWarmUp, type MuscleFilter } from '../lib/exerciseList'
 import { fadeUp, spring } from '../lib/motion'
+import { BELOW_HEADER } from '../lib/pageHeader'
 import { isNewExercise, KEEP_VIEW } from '../navigation'
 
 /**
@@ -110,7 +111,8 @@ export function ExercisesPage() {
         />
       </motion.div>
 
-      <motion.div variants={fadeUp}>
+      {/* isolate: keeps the group headings' z-index inside the list, so they scroll under the tab bar. */}
+      <motion.div variants={fadeUp} className="isolate">
         {exercises && (
           <p className="mb-1 text-sm text-muted" aria-live="polite">
             {total} {total === 1 ? 'exercise' : 'exercises'}
@@ -132,8 +134,12 @@ export function ExercisesPage() {
                 exit="leave"
                 className="mt-4"
               >
-                {/* Solid background (no blur): blur on a sticky element re-renders on every scroll frame. */}
-                <h2 className="sticky top-0 z-10 -mx-4 bg-background px-4 py-2 text-xs font-semibold tracking-wider text-muted uppercase">
+                {/* A small capsule that sticks just below the title capsule; the rows stay visible
+                    beside it. Opaque (no blur): blur on a sticky element re-renders on every scroll frame. */}
+                <h2
+                  style={{ top: BELOW_HEADER }}
+                  className="sticky z-10 mb-1 w-fit rounded-full border border-white/10 bg-surface px-3 py-1.5 text-xs font-semibold tracking-wider text-muted uppercase"
+                >
                   {group}
                 </h2>
                 <ul className="flex flex-col">
