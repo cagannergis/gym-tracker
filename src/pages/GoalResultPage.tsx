@@ -2,10 +2,12 @@ import { CircleCheckFill } from '@gravity-ui/icons'
 import { motion } from 'motion/react'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { Page } from '../components/Page'
+import { TargetGroupTitle } from '../components/TargetGroupTitle'
 import { deleteGoal } from '../db/goals'
 import type { Goal, GoalTarget } from '../db/types'
 import { dayOf } from '../lib/day'
 import { formatDay } from '../lib/format'
+import { groupTargets, titleWithReached } from '../lib/goalGroups'
 import { datesText, finalText, labelOf, resultText, startText, targetText, unitOf } from '../lib/goalText'
 import { fadeUp } from '../lib/motion'
 import { useGoBack } from '../lib/useGoBack'
@@ -24,13 +26,28 @@ export function GoalResultPage({ goal }: { goal: Goal }) {
         <span>{resultText(goal)}</span>
       </motion.p>
 
-      <ul className="flex flex-col gap-2">
-        {goal.targets.map((target) => (
-          <motion.li key={target.id} variants={fadeUp} className="rounded-3xl bg-surface p-4">
-            <TargetResult target={target} />
-          </motion.li>
-        ))}
-      </ul>
+      {groupTargets(goal.targets).map((group) => (
+        <section key={group.kind} className="flex flex-col gap-3">
+          {group.title && (
+            <motion.div variants={fadeUp}>
+              <TargetGroupTitle>
+                {titleWithReached(
+                  group,
+                  group.items.filter((t) => t.reachedAt !== undefined).length,
+                  group.items.length,
+                )}
+              </TargetGroupTitle>
+            </motion.div>
+          )}
+          <ul className="flex flex-col gap-2">
+            {group.items.map((target) => (
+              <motion.li key={target.id} variants={fadeUp} className="rounded-3xl bg-surface p-4">
+                <TargetResult target={target} />
+              </motion.li>
+            ))}
+          </ul>
+        </section>
+      ))}
 
       <motion.div variants={fadeUp} className="flex justify-center pt-4">
         <ConfirmDeleteButton label="Delete" onConfirm={() => void deleteGoal(goal.id!).then(goBack)} />
@@ -47,7 +64,7 @@ function TargetResult({ target }: { target: GoalTarget }) {
   return (
     <>
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate font-medium">{labelOf(target)}</h2>
+        <h3 className="min-w-0 flex-1 truncate font-medium">{labelOf(target)}</h3>
         {reachedAt === undefined ? (
           <span className="shrink-0 text-sm text-muted">Not reached</span>
         ) : (

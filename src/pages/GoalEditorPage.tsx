@@ -2,7 +2,7 @@ import { Calendar, Check, Plus, TargetDart } from '@gravity-ui/icons'
 import { Button, FieldError, Input, Label, TextField } from '@heroui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ChipPicker } from '../components/ChipPicker'
 import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
@@ -31,6 +31,7 @@ import {
   type LatestValues,
   type TargetDraft,
 } from '../lib/goalDraft'
+import { groupTargets } from '../lib/goalGroups'
 import { goalProgress } from '../lib/goalProgress'
 import { fadeUp, spring, stagger } from '../lib/motion'
 import { useDiscardGuard } from '../lib/useDiscardGuard'
@@ -152,7 +153,19 @@ function GoalEditor({ goal, latest, previous }: { goal?: Goal; latest: LatestVal
   const [ownPath, setOwnPath] = useState(location.pathname)
   const guard = useDiscardGuard(dirty, ownPath)
 
-  const addTarget = (draft: TargetDraft) => setTargets((prev) => [...prev, draft])
+  const [addedKey, setAddedKey] = useState<number | null>(null)
+  const addTarget = (draft: TargetDraft) => {
+    setTargets((prev) => [...prev, draft])
+    setAddedKey(draft.key)
+  }
+
+  // A new card goes to its group, which can be well above the buttons that add it: show it.
+  useEffect(() => {
+    if (addedKey === null) return
+    form.current
+      ?.querySelector(`[data-target="${addedKey}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [addedKey])
 
   async function addLift(exercise: Exercise) {
     addTarget(newLift(exercise.id!, exercise.name, await loadLifts(exercise.id!)))
@@ -246,27 +259,46 @@ function GoalEditor({ goal, latest, previous }: { goal?: Goal; latest: LatestVal
 
         <ul className="flex flex-col gap-2">
           <AnimatePresence initial={false} mode="popLayout">
-            {targets.map((draft) => (
-              <motion.li
-                key={draft.key}
-                data-incomplete={targetProblem(draft) !== null || undefined}
-                layout="position"
-                variants={rowVariants}
-                initial="enter"
-                animate="shown"
-                exit="leave"
-                transition={spring.smooth}
-              >
-                <GoalTargetFields
-                  draft={draft}
-                  startDay={startDay}
-                  endDay={endDay}
-                  showMissing={showMissing}
-                  onChange={(next) => setTargets((prev) => prev.map((t) => (t.key === next.key ? next : t)))}
-                  onRemove={() => setTargets((prev) => prev.filter((t) => t.key !== draft.key))}
-                />
-              </motion.li>
-            ))}
+            {/* One flat list, so a card keeps its place in it when the titles come and go. */}
+            {groupTargets(targets).flatMap(({ kind, title, items }) => [
+              title && (
+                <motion.li
+                  key={kind}
+                  layout="position"
+                  variants={rowVariants}
+                  initial="enter"
+                  animate="shown"
+                  exit="leave"
+                  transition={spring.smooth}
+                  className="pt-2 pb-1 first:pt-0"
+                >
+                  {/* Larger than on the cards: it sits right under the section's own "Targets" title. */}
+                  <h3 className="font-semibold">{title}</h3>
+                </motion.li>
+              ),
+              ...items.map((draft) => (
+                <motion.li
+                  key={draft.key}
+                  data-target={draft.key}
+                  data-incomplete={targetProblem(draft) !== null || undefined}
+                  layout="position"
+                  variants={rowVariants}
+                  initial="enter"
+                  animate="shown"
+                  exit="leave"
+                  transition={spring.smooth}
+                >
+                  <GoalTargetFields
+                    draft={draft}
+                    startDay={startDay}
+                    endDay={endDay}
+                    showMissing={showMissing}
+                    onChange={(next) => setTargets((prev) => prev.map((t) => (t.key === next.key ? next : t)))}
+                    onRemove={() => setTargets((prev) => prev.filter((t) => t.key !== draft.key))}
+                  />
+                </motion.li>
+              )),
+            ])}
           </AnimatePresence>
         </ul>
 

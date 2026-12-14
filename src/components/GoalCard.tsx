@@ -3,10 +3,12 @@ import { Button } from '@heroui/react'
 import { motion } from 'motion/react'
 import type { Goal, GoalTarget } from '../db/types'
 import { formatDay, formatNumber } from '../lib/format'
+import { groupTargets, titleWithReached } from '../lib/goalGroups'
 import type { GoalProgress, TargetProgress } from '../lib/goalProgress'
 import { labelOf, nowText, targetText } from '../lib/goalText'
 import { fadeUp, spring } from '../lib/motion'
 import { ConfirmDeleteButton } from './ConfirmDeleteButton'
+import { TargetGroupTitle } from './TargetGroupTitle'
 
 /** The days left are orange from here on. */
 const DEADLINE_SOON_DAYS = 14
@@ -21,12 +23,14 @@ interface GoalCardProps {
 }
 
 /**
- * One goal on the Goals page: time left, how many targets are reached, and a bar per target.
+ * One goal on the Goals page: time left, how many targets are reached, and a bar per target,
+ * grouped by kind.
  * After the deadline it also asks what to do with the goal.
  */
 export function GoalCard({ goal, progress, onOpen, onNewPeriod, onClose }: GoalCardProps) {
   const { daysLeft, timeUp, reachedCount, allReached, targets } = progress
   const timeColor = timeUp ? 'text-muted' : daysLeft <= DEADLINE_SOON_DAYS ? 'text-deadline' : ''
+  const groups = groupTargets(goal.targets.map((target, i) => ({ kind: target.kind, target, progress: targets[i] })))
 
   return (
     <motion.li
@@ -45,11 +49,26 @@ export function GoalCard({ goal, progress, onOpen, onNewPeriod, onClose }: GoalC
           <span>{formatDay(goal.endDay)}</span>
         </div>
 
-        <ul className="mt-4 flex flex-col gap-4">
-          {goal.targets.map((target, i) => (
-            <TargetRow key={target.id} target={target} progress={targets[i]} />
+        <div className="mt-4 flex flex-col gap-6">
+          {groups.map((group) => (
+            <div key={group.kind} className="flex flex-col gap-3">
+              {group.title && (
+                <TargetGroupTitle>
+                  {titleWithReached(
+                    group,
+                    group.items.filter((t) => t.progress.reachedAt !== undefined).length,
+                    group.items.length,
+                  )}
+                </TargetGroupTitle>
+              )}
+              <ul className="flex flex-col gap-4">
+                {group.items.map(({ target, progress }) => (
+                  <TargetRow key={target.id} target={target} progress={progress} />
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       </button>
 
       {/* With every target reached, the celebration closes the goal instead. */}

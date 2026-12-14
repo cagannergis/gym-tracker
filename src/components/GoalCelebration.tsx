@@ -4,10 +4,12 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Goal } from '../db/types'
+import { groupTargets } from '../lib/goalGroups'
 import { daysTaken, type GoalProgress } from '../lib/goalProgress'
 import { labelOf, nowText, startText, unitOf } from '../lib/goalText'
 import { fadeUp, spring, stagger } from '../lib/motion'
 import { CelebrationCheck } from './CelebrationCheck'
+import { TargetGroupTitle } from './TargetGroupTitle'
 
 interface CompletedGoal {
   goal: Goal
@@ -73,6 +75,10 @@ function Overlay({ completed, onDone }: { completed: CompletedGoal; onDone: (goa
 
 function Content({ goal, progress, onDone }: CompletedGoal & { onDone: (goal: Goal) => void }) {
   const days = daysTaken(goal, progress)
+  // No "2 of 2" in the titles: everything is reached here.
+  const groups = groupTargets(
+    goal.targets.map((target, i) => ({ kind: target.kind, target, now: progress.targets[i].now })),
+  )
 
   return (
     <motion.div variants={stagger(0.07, 0.35)} initial="hidden" animate="show" className="flex min-h-full flex-col gap-6">
@@ -92,29 +98,38 @@ function Content({ goal, progress, onDone }: CompletedGoal & { onDone: (goal: Go
         </motion.div>
       </header>
 
-      <ul className="flex flex-col gap-2">
-        {goal.targets.map((target, i) => {
-          const start = startText(target)
-          return (
-            <motion.li key={target.id} variants={fadeUp} className="flex items-center gap-3 rounded-3xl bg-surface p-4">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm text-muted">{labelOf(target)}</div>
-                <div className="mt-0.5 text-lg font-semibold tabular-nums">
-                  {start && (
-                    <span className="text-muted">
-                      {start}
-                      <span aria-hidden> → </span>
-                      <span className="sr-only"> to </span>
-                    </span>
-                  )}
-                  {nowText(progress.targets[i].now)} {unitOf(target)}
-                </div>
-              </div>
-              <CircleCheckFill aria-hidden className="size-6 shrink-0 text-accent" />
-            </motion.li>
-          )
-        })}
-      </ul>
+      {groups.map((group) => (
+        <section key={group.kind} className="flex flex-col gap-3">
+          {group.title && (
+            <motion.div variants={fadeUp}>
+              <TargetGroupTitle>{group.title}</TargetGroupTitle>
+            </motion.div>
+          )}
+          <ul className="flex flex-col gap-2">
+            {group.items.map(({ target, now }) => {
+              const start = startText(target)
+              return (
+                <motion.li key={target.id} variants={fadeUp} className="flex items-center gap-3 rounded-3xl bg-surface p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm text-muted">{labelOf(target)}</div>
+                    <div className="mt-0.5 text-lg font-semibold tabular-nums">
+                      {start && (
+                        <span className="text-muted">
+                          {start}
+                          <span aria-hidden> → </span>
+                          <span className="sr-only"> to </span>
+                        </span>
+                      )}
+                      {nowText(now)} {unitOf(target)}
+                    </div>
+                  </div>
+                  <CircleCheckFill aria-hidden className="size-6 shrink-0 text-accent" />
+                </motion.li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
 
       {/* The same bottom bar as on the workout summary. */}
       <motion.div

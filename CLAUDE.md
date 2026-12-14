@@ -104,6 +104,7 @@ src/
     goalProgress.ts      hedef ilerlemesi, saf hesap (DB ve arayüz yok): goalProgress(goal, data, today), closedTargets (kapanan hedefin sonucu), daysTaken, bestLift, meetsLift, workoutsPerWeek
     goalDraft.ts         hedef formunun taslağı: başlangıç değerleri, alan hataları (targetProblem), kaydedilecek biçim (toTarget; id/start/addedDay/reachedAt korunur), carryOver (bitmemiş alt hedef → yeni dönem)
     useDiscardGuard.ts   kaydedilmemiş değişiklikle çıkmayı durdurur (şablon ve hedef düzenleyici ortak)
+    goalGroups.ts        groupTargets: alt hedefleri türüne göre gruplar (Lifts → Measurements → Workouts; boş grup yok, tek tür varsa başlık yok), titleWithReached → "Lifts · 2 of 6"; sadece gösterim
     goalText.ts          alt hedefin adı, değerleri, sonuç ve tarih metinleri (kart, kutlama ve sonuç sayfası ortak)
     useToday.ts          bugünün günü; uygulama gece açık kalsa da gece yarısından sonra güncellenir
     useGoalAlert.ts      Goals ikonundaki nokta: açık bir hedefin bitişine 7 gün ya da az kaldıysa ya da süresi dolduysa (ekran okuyucu metni)
@@ -143,6 +144,7 @@ src/
     ExercisePickerSheet.tsx egzersiz seçme paneli (arama, filtre): şablon için çoklu seçim, hedef için `single` (dokununca seçer, süre egzersizleri yok)
     MeasurementPickerSheet.tsx hedefe ölçü seçme paneli
     GoalCard.tsx         Goals kartı: kalan gün, "2 of 4 reached", alt hedef başına çubuk + beyaz işaret + "Behind"; süresi dolunca "Start new period" ve "Close"
+    TargetGroupTitle.tsx alt hedef gruplarının küçük başlığı (kart, kutlama ve sonuç sayfası ortak; formda başlık daha büyük, "Targets" ile karışmasın diye)
     GoalCelebration.tsx  bütün alt hedeflere ulaşılınca tam ekran kutlama (portal); birden fazlaysa sırayla
     CelebrationCheck.tsx zıplayan yeşil tik + saçılan noktalar (antrenman özeti ve hedef kutlaması ortak)
     PastGoals.tsx        Goals sayfasının altında açılır "Past goals" listesi
@@ -302,6 +304,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - **Ölçüm grafiği:** Veri çizgileri nötr: sol beyaz, düz çizgi, dolu nokta; sağ gri, kesikli çizgi, içi boş nokta. Hedef yeşil kesikli yatay çizgi. Her zaman bütün kayıtları gösterir (dönem seçici yok) ve dokunmaya tepki vermez, kesin değerler alttaki listede (kullanıcı kararları). Değer aralığı sıfırdan başlamaz ama en az 2 birim kapsar, 0,1'lik fark uçurum gibi görünmesin diye. Birden fazla açık hedef varsa bitişi en yakın olan gösterilir.
 - **Ölçüm kaydını düzenleme:** Gün değiştirilemez (yanlış günse silinip yeniden girilir). Silme sadece o ölçüyü o günden kaldırır.
 - **Hedefler:** Form bir panel değil, tam alt sayfa. Genel yüzde yok, sadece "2 of 4 reached". Çubuğun beyaz işaretinin etrafında koyu kenar var, çünkü yeşilin yanında beyaz 2.3:1 kalıyor. "Behind" beyaz yazılır (turuncu sadece bitiş tarihi için).
+- **Alt hedefler türüne göre gruplu:** Kart, form, kutlama ve sonuç sayfasında Lifts → Measurements → Workouts (kullanıcı kararı). Grubun içinde eklenme sırası korunur, kaydedilen sıra değişmez. Tek tür varsa başlık gösterilmez. Formda yeni alt hedef kendi grubuna yerleşir ve sayfa ona kayar.
 - **Hedefin sonu:** Bütün alt hedeflere ulaşılınca Goals açılınca tam ekran kutlama çıkar; birden fazlaysa sırayla. Done hedefi kapatır, o zamana kadar her açılışta yine çıkar. Kutlama ve sonuç, ulaşılan andaki değil **son değeri** gösterir. Erken tamamlanan hedefin Past goals'taki bitişi kapandığı gündür. (Hepsi kullanıcı kararı.) Close iki dokunuş ister, çünkü geri alınamaz.
 - **Yeni dönem:** Form, ulaşılmamış alt hedeflerle dolu açılır; başlangıçlar bugünkü değerlerdir. Eski hedef ancak Save'de kapanır. Hiçbir şey değiştirmeden çıkınca sorulmaz.
 - **Goals ikonundaki nokta:** Son 7 günde ve süresi dolan hedef için karar verilene kadar. Push bildirimi yok.
@@ -419,6 +422,7 @@ Kullanıcı **akıcı animasyonları çok seviyor**. Animasyon her arayüz PR'ı
 - Ölçüm sayfaları (5b): grafik, geçmiş kayıtlar, düzenleme ve silme
 - Hedefler (6a): hedef oluşturma/düzenleme/silme, ilerleme kartları
 - Hedefler (6b): kutlama, Past goals, yeni döneme taşıma, Goals ikonunda nokta. Profile ve Goals projesi bununla tamamlandı
+- Hedeflerde alt hedeflerin türüne göre gruplanması (Lifts, Measurements, Workouts)
 
 **Sıradakiler:** Her biri kendi oturumunda, kendi branch'inde ve kendi PR'ında yapılacak. Önce plan sun, onayı bekle.
 
